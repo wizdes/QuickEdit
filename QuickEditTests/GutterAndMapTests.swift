@@ -125,7 +125,7 @@ final class GutterAndMapTests: XCTestCase {
         XCTAssertTrue(gutterShows(second))
     }
 
-    func testRestoreAllDefaultsTurnsBothBackOn() throws {
+    func testRestoreAllDefaultsTurnsBothBackOn() async throws {
         Defaults.store.set(false, forKey: Defaults.showLineNumbersKey)
         Defaults.store.set(false, forKey: Defaults.showDocumentMapKey)
         let controller = try window("text")
@@ -133,7 +133,11 @@ final class GutterAndMapTests: XCTestCase {
         let settings = SettingsWindowController()
         settings.loadSettingsWindowIfNeeded()
         defer { settings.window?.close() }
-        settings.restoreAllDefaults(nil)
+        // Restore All asks first since 1.3.0; answer Restore.
+        let original = SettingsWindowController.confirmRestore
+        SettingsWindowController.confirmRestore = { _, _ in .alertFirstButtonReturn }
+        defer { SettingsWindowController.confirmRestore = original }
+        await settings.confirmRestoreAllDefaults()
         XCTAssertFalse(gutterShows(controller), "line numbers are off by default since 1.2.1")
         XCTAssertFalse(controller.documentMap.isHidden)
     }
