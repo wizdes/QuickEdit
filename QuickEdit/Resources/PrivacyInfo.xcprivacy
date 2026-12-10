@@ -34,6 +34,18 @@
 				<string>3B52.1</string>
 			</array>
 		</dict>
+		<!-- System boot time: the uptime clock times work slices and the map
+		     fade inside the app (App/LaunchStamp.swift clock_gettime_nsec_np
+		     CLOCK_UPTIME_RAW, DispatchTime uptimeNanoseconds,
+		     CACurrentMediaTime). Never sent off the device. -->
+		<dict>
+			<key>NSPrivacyAccessedAPIType</key>
+			<string>NSPrivacyAccessedAPICategorySystemBootTime</string>
+			<key>NSPrivacyAccessedAPITypeReasons</key>
+			<array>
+				<string>35F9.1</string>
+			</array>
+		</dict>
 	</array>
 </dict>
 </plist>
