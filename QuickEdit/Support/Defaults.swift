@@ -86,6 +86,19 @@ enum Defaults {
     /// TextEdit's `NoStringEncoding` (EncodingManager.h:54): "Automatic" or "none".
     static let noStringEncoding: Int = 0xFFFF_FFFF
 
+    /// An encoding default (`PlainTextEncoding`, `PlainTextEncodingForWrite`)
+    /// as an encoding. nil means Automatic (or "none"), and also any stored
+    /// value that is not a real encoding: a negative number, zero, or a
+    /// number CoreFoundation does not know. Such a value used to trap in
+    /// `UInt(raw)`, so every open crashed (1.3.0 audit).
+    nonisolated static func encoding(_ key: DefaultsKey) -> String.Encoding? {
+        guard let number = Defaults.store.object(forKey: key.rawValue) as? NSNumber,
+              let raw = UInt(exactly: number.intValue), raw != UInt(bitPattern: noStringEncoding) else { return nil }
+        let cfEncoding = CFStringConvertNSStringEncodingToEncoding(raw)
+        guard cfEncoding != kCFStringEncodingInvalidId, CFStringIsEncodingAvailable(cfEncoding) else { return nil }
+        return String.Encoding(rawValue: raw)
+    }
+
     /// Registered once at launch, before any window.
     @MainActor
     static func register() {
