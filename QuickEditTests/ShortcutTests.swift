@@ -163,7 +163,7 @@ final class ShortcutTests: XCTestCase {
         Shortcuts.set(moved, for: new, applyingTo: menu)
         Shortcuts.set(KeyShortcut("n"), for: print, applyingTo: menu)
         tab.reload()
-        let expected = "\u{2318}N is already used by \u{201C}Print\u{2026}\u{201D} in the File menu."
+        let expected = "\u{2318}N is already used by \u{201C}Export as PDF\u{2026}\u{201D} in the File menu."
         XCTAssertEqual(Shortcuts.resetRefusal(for: new, in: menu)?.message, expected)
 
         let row = try XCTUnwrap(tab.row(of: "file.new"))
@@ -667,7 +667,7 @@ final class ShortcutTests: XCTestCase {
 
         let tab = makeTab(menu)
         XCTAssertEqual((try shortcutButton(tab, "file.newTab") as? NSButton)?.title, "")
-        let expected = "\u{2318}T is already used by \u{201C}Print\u{2026}\u{201D} in the File menu."
+        let expected = "\u{2318}T is already used by \u{201C}Export as PDF\u{2026}\u{201D} in the File menu."
         XCTAssertEqual(Shortcuts.resetRefusal(for: newTab, in: menu)?.message, expected)
         tab.resetRow(try XCTUnwrap(tab.row(of: "file.newTab")))
         XCTAssertEqual(tab.refusal?.message, expected)
@@ -776,6 +776,55 @@ final class ShortcutTests: XCTestCase {
         let menu = MainMenu.build()
         XCTAssertEqual(KeyShortcut(of: try command("file.save", in: menu).0), KeyShortcut(";", [.command, .shift]))
         XCTAssertEqual(KeyShortcut(of: try command("file.open", in: menu).0), KeyShortcut("=", [.command, .shift]))
+    }
+
+    // MARK: 9. Retired ids, unknown ids, reserved keys (round 2 audit)
+
+    /// Print… (file.print) went in 1.3.0. Its saved Cmd+T moves to Export as
+    /// PDF… when that has no saved key, so New Tab does not get Cmd+T back.
+    /// A saved key on Export as PDF… wins, and the retired id is dropped.
+    func testSavedPrintMovesToExportAsPDF() throws {
+        let cmd = Int(NSEvent.ModifierFlags.command.rawValue)
+        saved.store.set(["file.print": ["key": "t", "modifiers": cmd]], forKey: Defaults.keyboardShortcutsKey)
+        let menu = MainMenu.build()
+        XCTAssertEqual(KeyShortcut(of: try command("file.exportPDF", in: menu).0), KeyShortcut("t"))
+        XCTAssertTrue(KeyShortcut(of: try command("file.newTab", in: menu).0).isNone, "Cmd+T is Export as PDF's now")
+        XCTAssertNil(Shortcuts.overrides(in: saved.store)["file.print"])
+
+        saved.store.set(["file.print": ["key": "t", "modifiers": cmd],
+                         "file.exportPDF": ["key": "e", "modifiers": Int(NSEvent.ModifierFlags([.command, .shift]).rawValue)]],
+                        forKey: Defaults.keyboardShortcutsKey)
+        let again = MainMenu.build()
+        XCTAssertEqual(KeyShortcut(of: try command("file.exportPDF", in: again).0), KeyShortcut("e", [.command, .shift]))
+        XCTAssertEqual(KeyShortcut(of: try command("file.newTab", in: again).0), KeyShortcut("t"), "New Tab keeps Cmd+T")
+        XCTAssertNil(Shortcuts.overrides(in: saved.store)["file.print"])
+    }
+
+    /// A saved id the menu does not have owns no key: it does not block the
+    /// default, and Reset puts the default back in the menu, as it says.
+    func testSavedUnknownIDDoesNotBlockADefaultAndResetTellsTheTruth() throws {
+        saved.store.set(["file.bogus": ["key": "n", "modifiers": Int(NSEvent.ModifierFlags.command.rawValue)]],
+                        forKey: Defaults.keyboardShortcutsKey)
+        let menu = MainMenu.build()
+        let (newItem, new) = try command("file.new", in: menu)
+        XCTAssertEqual(KeyShortcut(of: newItem), KeyShortcut("n"), "New keeps Cmd+N")
+        Shortcuts.set(KeyShortcut("y", [.command, .shift]), for: new, applyingTo: menu)
+        let tab = makeTab(menu)
+        tab.resetRow(try XCTUnwrap(tab.row(of: "file.new")))
+        XCTAssertNil(tab.refusal)
+        XCTAssertEqual(KeyShortcut(of: newItem), KeyShortcut("n"), "Reset puts Cmd+N back in the menu")
+    }
+
+    /// Shift+Cmd+` is typed "~" with Cmd, and macOS keeps it. Plain Cmd+/ is
+    /// not reserved: only Shift+Cmd+/ ("?") is Help search.
+    func testShiftCmdBacktickIsRefusedAndCmdSlashIsNot() throws {
+        let menu = MainMenu.build()
+        let (_, save) = try command("file.save", in: menu)
+        guard case let .candidate(tilde)? = ShortcutRecorder.outcome(for: try key(50, "`", [.command, .shift])),
+              case let .candidate(slash)? = ShortcutRecorder.outcome(for: try key(44, "/", [.command]))
+        else { return XCTFail("the presses were not recorded") }
+        XCTAssertEqual(Shortcuts.refusal(for: tilde, command: save, in: menu), .system(tilde))
+        XCTAssertNil(Shortcuts.refusal(for: slash, command: save, in: menu))
     }
 }
 

@@ -9,12 +9,15 @@ final class ZoomTests: XCTestCase {
     private var windows: [NSWindow] = []
     /// A text view does not keep its storage alive; this does.
     private var storages: [NSTextStorage] = []
+    private var saved: SavedSettings!
 
     override func setUp() async throws {
         ScalingScrollView.animatesZoom = false
+        saved = SavedSettings()
     }
 
     override func tearDown() async throws {
+        saved.restore()
         ScalingScrollView.animatesZoom = true
         for window in windows { window.close() }
         windows = []
@@ -175,6 +178,32 @@ final class ZoomTests: XCTestCase {
         XCTAssertTrue(plus.allowsKeyEquivalentWhenHidden)
         XCTAssertNil(plus.representedObject, "the + item must not be a Keyboard-list command")
         XCTAssertFalse(Shortcuts.commandItems(in: MainMenu.build()).contains { $0.item === plus })
+    }
+
+    /// The hidden + item follows Zoom In: it has no key while Zoom In has its
+    /// own, and it yields to a Cmd++ that another command records (R2M4).
+    func testHiddenPlusItemFollowsZoomInAndYieldsToCmdPlus() throws {
+        let menu = MainMenu.build()
+        let view = try XCTUnwrap(menu.item(withTitle: "View")?.submenu, "no View menu")
+        let plus = try XCTUnwrap(view.items.first { $0.isHidden && $0.action == #selector(ScalingScrollView.zoomIn(_:)) })
+        let zoomIn = try XCTUnwrap(Shortcuts.commandItems(in: menu).first { $0.command.id == "view.zoomIn" })
+        XCTAssertEqual(plus.keyEquivalent, "+")
+
+        Shortcuts.set(KeyShortcut("z", [.command, .shift]), for: zoomIn.command, applyingTo: menu)
+        XCTAssertEqual(KeyShortcut(of: zoomIn.item), KeyShortcut("z", [.command, .shift]))
+        XCTAssertEqual(plus.keyEquivalent, "", "the hidden + item has no key while Zoom In has its own")
+        Shortcuts.set(nil, for: zoomIn.command, applyingTo: menu)
+        XCTAssertEqual(plus.keyEquivalent, "+")
+
+        let minimize = try XCTUnwrap(Shortcuts.commandItems(in: menu).first { $0.command.id == "window.minimize" })
+        let plusPress = KeyShortcut("+", [.command])
+        XCTAssertNil(Shortcuts.refusal(for: plusPress, command: minimize.command, in: menu),
+                     "Cmd++ is not refused because of the hidden item")
+        Shortcuts.set(plusPress, for: minimize.command, applyingTo: menu)
+        XCTAssertEqual(KeyShortcut(of: minimize.item), plusPress)
+        XCTAssertEqual(plus.keyEquivalent, "", "the hidden item yields to Minimize's Cmd++")
+        Shortcuts.set(nil, for: minimize.command, applyingTo: menu)
+        XCTAssertEqual(plus.keyEquivalent, "+")
     }
 
     /// Cmd+. (Actual Size) acts only when a document window's text view has
