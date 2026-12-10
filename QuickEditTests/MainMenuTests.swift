@@ -232,6 +232,27 @@ final class MainMenuTests: XCTestCase {
         XCTAssertEqual(HelpCommand.helpURL.absoluteString, "https://yili.dev/projects/quickedit/")
     }
 
+    /// Help > Privacy Policy sits below QuickEdit Help and opens the privacy
+    /// page the same way (R2A7). The test does not open a browser.
+    func testHelpMenuHasPrivacyPolicyBelowQuickEditHelp() throws {
+        let help = try menu("Help", in: MainMenu.build())
+        let titles = help.items.map(\.title)
+        let index = try XCTUnwrap(titles.firstIndex(of: "QuickEdit Help"), "Help menu: \(titles)")
+        let privacy = try XCTUnwrap(help.item(withTitle: "Privacy Policy"), "Help menu: \(titles)")
+        XCTAssertEqual(titles.firstIndex(of: "Privacy Policy"), index + 1)
+        XCTAssertTrue(privacy.target === HelpCommand.shared)
+        XCTAssertEqual(privacy.action, #selector(HelpCommand.openPrivacy(_:)))
+        XCTAssertEqual(HelpCommand.privacyURL.absoluteString, "https://yili.dev/projects/quickedit/privacy/")
+    }
+
+    /// Revert to Saved keeps its key while AppKit's Revert To is shown
+    /// instead of it (R2M2): a user's custom key still fires.
+    func testOwnRevertKeepsItsKeyWhenHidden() throws {
+        let file = try menu("File", in: MainMenu.build())
+        let own = try XCTUnwrap(file.items.first { ($0.representedObject as? MenuCommand)?.id == "file.revert" })
+        XCTAssertTrue(own.allowsKeyEquivalentWhenHidden)
+    }
+
     // MARK: No printing (user decision, 2026-10-24)
 
     /// QuickEdit does no real printing, only PDF output: no menu item may

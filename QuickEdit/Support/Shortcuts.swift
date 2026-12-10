@@ -157,13 +157,14 @@ enum Shortcuts {
     /// Keys macOS keeps for itself; QuickEdit never sees them. Each is matched
     /// with and without Shift (Shift+Cmd+Tab is the same key as Cmd+Tab for
     /// this), so the entries are the press without Shift. Help search is
-    /// Shift+Cmd+/, which on US is typed "?" with Cmd.
+    /// Shift+Cmd+/, which on US is typed "?" with Cmd. Shift+Cmd+` is typed
+    /// "~" with Cmd. Plain Cmd+/ is not reserved.
     static let systemReserved: [KeyShortcut] = [
         KeyShortcut("\t", [.command]),
         KeyShortcut(" ", [.command]),
         KeyShortcut("\u{1B}", [.command, .option]),
         KeyShortcut("`", [.command]),
-        KeyShortcut("/", [.command]),
+        KeyShortcut("~", [.command]),
         KeyShortcut("?", [.command]),
         KeyShortcut(String(Character(UnicodeScalar(UInt32(NSLeftArrowFunctionKey))!)), [.control]),
         KeyShortcut(String(Character(UnicodeScalar(UInt32(NSRightArrowFunctionKey))!)), [.control]),
@@ -236,6 +237,15 @@ enum Shortcuts {
 
     /// The saved changes, by command id. A malformed entry is reported on
     /// stderr and left out (the default shortcut then applies).
+    /// Commands removed from the menu bar, with the command that took over
+    /// their key. Print… (file.print) went in 1.3.0; Export as PDF… has
+    /// Cmd+P now, so a saved Print key moves to it.
+    static let retiredIDs: [String: String] = ["file.print": "file.exportPDF"]
+
+    /// Identifies the hidden second Zoom In item (MainMenu.viewMenu), which
+    /// has no command id.
+    static let plusZoomInIdentifier = NSUserInterfaceItemIdentifier("view.zoomInPlus")
+
     static func overrides(in store: UserDefaults = Defaults.store) -> [String: KeyShortcut] {
         guard let raw = store.object(forKey: Defaults.keyboardShortcutsKey) else { return [:] }
         guard let dict = raw as? [String: Any] else {
@@ -249,6 +259,10 @@ enum Shortcuts {
             } else {
                 FileHandle.standardError.write(Data("QuickEdit: saved keyboard shortcut for \(id) is malformed; using its default\n".utf8))
             }
+        }
+        for (retired, successor) in retiredIDs {
+            guard let shortcut = result.removeValue(forKey: retired) else { continue }
+            if result[successor] == nil { result[successor] = shortcut }
         }
         return result
     }
@@ -312,13 +326,17 @@ enum Shortcuts {
 
     static func apply(to menu: NSMenu, overrides: [String: KeyShortcut]) {
         let items = commandItems(in: menu)
+        // A saved id the menu does not have (a retired command) owns no key.
+        let known = Set(items.map(\.command.id))
+        let live = overrides.filter { known.contains($0.key) }
         var byID: [String: NSMenuItem] = [:]
         for (item, command) in items {
-            let shortcut = shortcut(for: command, overrides: overrides)
+            let shortcut = shortcut(for: command, overrides: live)
             item.keyEquivalent = shortcut.key
             item.keyEquivalentModifierMask = shortcut.isNone ? [] : shortcut.modifiers
             byID[command.id] = item
         }
+        applyHiddenPlus(in: menu, overrides: live, commands: items.map(\.command))
         for (item, command) in items {
             guard let primaryID = command.alternateOf, let primary = byID[primaryID] else { continue }
             let main = KeyShortcut(of: primary).normalized
@@ -326,6 +344,28 @@ enum Shortcuts {
             item.isAlternate = !main.isNone && main.key == alt.key
                 && alt.modifiers == main.modifiers.union(.option) && !main.modifiers.contains(.option)
         }
+    }
+
+    /// The hidden Zoom In for Cmd++ (R2M4). It has a key only while Zoom In
+    /// has its default and no command holds Cmd++ (or Cmd+Shift+= from an
+    /// older save), so the key is never taken twice.
+    private static func applyHiddenPlus(in menu: NSMenu, overrides: [String: KeyShortcut], commands: [MenuCommand]) {
+        let plusPress = KeyShortcut("+", [.command])
+        let shiftedEqual = KeyShortcut("=", [.command, .shift])
+        let zoomInCustom = !(overrides["view.zoomIn"]?.isNone ?? true)
+        let taken = zoomInCustom || commands.contains { command in
+            let now = shortcut(for: command, overrides: overrides)
+            return now.matches(plusPress) || now.matches(shiftedEqual)
+        }
+        for item in allItems(in: menu) where item.identifier == plusZoomInIdentifier {
+            item.keyEquivalent = taken ? "" : plusPress.key
+            item.keyEquivalentModifierMask = taken ? [] : plusPress.modifiers
+        }
+    }
+
+    /// Every item in `menu` and its submenus, in menu order.
+    private static func allItems(in menu: NSMenu) -> [NSMenuItem] {
+        menu.items.flatMap { [$0] + ($0.submenu.map(allItems(in:)) ?? []) }
     }
 
     // MARK: Checking a new shortcut
@@ -407,6 +447,8 @@ enum Shortcuts {
                 continue
             }
             if (item.representedObject as? MenuCommand)?.id == id { continue }
+            // The hidden Zoom In for Cmd++ never blocks a key (R2M4).
+            if item.identifier == plusZoomInIdentifier { continue }
             // Fn-key items (Emoji & Symbols' Fn+E) never match a recorded key.
             if item.keyEquivalent.isEmpty || item.keyEquivalentModifierMask.contains(.function) { continue }
             if KeyShortcut(of: item).matches(shortcut), !path.isEmpty { return (item, path) }

@@ -28,6 +28,10 @@ enum MainMenu {
         let quickEditHelp = NSMenuItem(title: "QuickEdit Help", action: #selector(HelpCommand.openHelp(_:)), keyEquivalent: "")
         quickEditHelp.target = HelpCommand.shared
         help.addItem(quickEditHelp)
+        // The privacy page, opened the same way (R2A7).
+        let privacy = NSMenuItem(title: "Privacy Policy", action: #selector(HelpCommand.openPrivacy(_:)), keyEquivalent: "")
+        privacy.target = HelpCommand.shared
+        help.addItem(privacy)
         mainMenu.addItem(submenuItem(help))
         NSApp.helpMenu = help
         // The user's custom shortcuts (U2); with none saved this only
@@ -94,7 +98,10 @@ enum MainMenu {
         // With autosavesInPlace, AppKit turns this item into the "Revert To" submenu.
         // m2 fix 2 (kept): removing this item left the test host with no Revert
         // at all, so it stays; AppKit's own Revert To still shows beside it.
-        menu.addItem(item(id: "file.revert", "Revert to Saved", #selector(NSDocument.revertToSaved(_:))))
+        // Its key still fires while AppKit's Revert To shows instead (R2M2).
+        let revert = item(id: "file.revert", "Revert to Saved", #selector(NSDocument.revertToSaved(_:)))
+        revert.allowsKeyEquivalentWhenHidden = true
+        menu.addItem(revert)
         // User decision U1: no real printing. Export as PDF… shows a Save
         // panel for a PDF (TextDocument) and has Cmd+P, so there is no Print…
         // item. TextDocument still sends printDocument: (Finder, scripts) to
@@ -213,6 +220,7 @@ enum MainMenu {
         let zoomInPlus = NSMenuItem(title: "Zoom In", action: #selector(ScalingScrollView.zoomIn(_:)), keyEquivalent: "+")
         zoomInPlus.keyEquivalentModifierMask = [.command]
         zoomInPlus.isHidden = true
+        zoomInPlus.identifier = Shortcuts.plusZoomInIdentifier
         zoomInPlus.allowsKeyEquivalentWhenHidden = true
         menu.addItem(zoomInPlus)
         menu.addItem(item(id: "view.zoomOut", "Zoom Out", #selector(ScalingScrollView.zoomOut(_:)), "-"))
@@ -375,9 +383,14 @@ final class ActualSizeCommand: NSObject, NSMenuItemValidation {
 final class HelpCommand: NSObject {
     static let shared = HelpCommand()
     static let helpURL = URL(string: "https://yili.dev/projects/quickedit/")!
+    static let privacyURL = URL(string: "https://yili.dev/projects/quickedit/privacy/")!
 
     @objc func openHelp(_ sender: Any?) {
         NSWorkspace.shared.open(Self.helpURL)
+    }
+
+    @objc func openPrivacy(_ sender: Any?) {
+        NSWorkspace.shared.open(Self.privacyURL)
     }
 }
 
