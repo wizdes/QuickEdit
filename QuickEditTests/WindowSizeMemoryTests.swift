@@ -175,4 +175,37 @@ final class WindowSizeMemoryTests: XCTestCase {
         XCTAssertLessThanOrEqual(text.width, visible.width, "text area \(text) on screen \(visible)")
         XCTAssertLessThanOrEqual(controller.window?.contentView?.frame.width ?? 0, visible.width, "content view on screen \(visible)")
     }
+
+    // MARK: Minimum size follows the gutter and the font (R2M7)
+
+    func testMinimumWidthGrowsWithTheGutterAndShrinksBack() throws {
+        Defaults.store.set(false, forKey: Defaults.showLineNumbersKey)
+        let controller = try window()
+        controller.updateGutterAndMap()
+        let win = try XCTUnwrap(controller.window)
+        let off = win.contentMinSize.width
+
+        Defaults.store.set(true, forKey: Defaults.showLineNumbersKey)
+        controller.updateGutterAndMap()
+        settle(controller)
+        let on = win.contentMinSize.width
+        XCTAssertGreaterThan(on, off, "the gutter is not in the minimum width (off \(off), on \(on))")
+
+        Defaults.store.set(false, forKey: Defaults.showLineNumbersKey)
+        controller.updateGutterAndMap()
+        XCTAssertEqual(win.contentMinSize.width, off, "the minimum width kept the gutter after it was hidden")
+    }
+
+    func testMinimumSizeNeverBiggerThanTheScreenWithAHugeFont() throws {
+        let controller = try window()
+        let screen = try XCTUnwrap(controller.window?.screen ?? NSScreen.main)
+        // 144 pt, and 288 pt: on a wide screen 144 pt alone fits, so the
+        // bigger size is the one that can exceed it.
+        for points: CGFloat in [144, 288] {
+            controller.refreshMinimumContentSize(font: NSFont.monospacedSystemFont(ofSize: points, weight: .regular))
+            let minimum = try XCTUnwrap(controller.window).contentMinSize
+            XCTAssertLessThanOrEqual(minimum.width, screen.visibleFrame.width, "\(points) pt: width on screen \(screen.visibleFrame)")
+            XCTAssertLessThanOrEqual(minimum.height, screen.visibleFrame.height, "\(points) pt: height on screen \(screen.visibleFrame)")
+        }
+    }
 }

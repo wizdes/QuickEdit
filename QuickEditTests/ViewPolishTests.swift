@@ -130,6 +130,15 @@ final class ViewPolishTests: XCTestCase {
         XCTAssertEqual(contrast.alpha, 1, accuracy: 0.01, "full-strength label colour under Increase Contrast")
     }
 
+    /// A dynamic colour can resolve off the main thread; reading the
+    /// setting there must not trap (R2 "Uncertain" item, IncreaseContrast).
+    func testIncreaseContrastIsReadableOffTheMainThread() throws {
+        IncreaseContrast.override = nil
+        let offMain = DispatchQueue.global().sync(execute: contrastSettingOffMain)
+        let onMain = IncreaseContrast.isOn(in: try XCTUnwrap(NSAppearance(named: .aqua)))
+        XCTAssertEqual(offMain, onMain, "the setting reads differently off the main thread")
+    }
+
     // MARK: 5. Zoom lands at once under Reduce Motion (K12)
 
     func testZoomSetsTheMagnificationAtOnceUnderReduceMotion() throws {
@@ -157,4 +166,10 @@ final class ViewPolishTests: XCTestCase {
         ruler.viewDidChangeBackingProperties()
         XCTAssertTrue(ruler.needsDisplay, "the gutter redraws at the new scale")
     }
+}
+
+/// Reads the setting on the calling thread. A top-level function, so the
+/// closure that runs it on a background queue does not inherit the test's main-actor isolation.
+nonisolated private func contrastSettingOffMain() -> Bool {
+    IncreaseContrast.isOn(in: NSAppearance(named: .aqua)!)
 }

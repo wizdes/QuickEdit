@@ -657,6 +657,7 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTe
         lineNumberView.redraw()
         documentMap.needsDisplay = true
         if !isSettingSize, viewSize != .zero { recordViewSize() }
+        refreshMinimumContentSize()
     }
 
     /// Scrolled, or the text area changed size: the gutter and the map move.
@@ -712,12 +713,24 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTe
 
     /// The smallest content size a hand resize can leave: the minimum text
     /// area, the padding, and the gutter and map beside it.
-    func minimumContentSize() -> NSSize {
-        let font = TextViewFactory.plainFont()
+    func minimumContentSize(font: NSFont = TextViewFactory.plainFont()) -> NSSize {
         let width = CGFloat(Self.minimumColumns) * TextViewFactory.xAdvance(of: font)
             + 2 * MultiplePageView.textPadding + sideWidth
         let height = CGFloat(Self.minimumRows) * TextViewFactory.lineHeight(of: font)
         return NSSize(width: width.rounded(.up), height: height.rounded(.up))
+    }
+
+    /// Sets the window's minimum content size for the font, with the gutter
+    /// and map as they show now (R2M7). Capped to the screen the window is
+    /// on, so a huge font cannot make a minimum no screen can hold.
+    func refreshMinimumContentSize(font: NSFont = TextViewFactory.plainFont()) {
+        guard let window else { return }
+        var size = minimumContentSize(font: font)
+        if let visible = (window.screen ?? NSScreen.main)?.visibleFrame {
+            size.width = min(size.width, visible.width)
+            size.height = min(size.height, visible.height)
+        }
+        window.contentMinSize = size
     }
 
     /// The text area size for the current window frame (DocumentWindowController.m:884-897).

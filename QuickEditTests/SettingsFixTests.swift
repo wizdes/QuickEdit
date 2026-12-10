@@ -193,4 +193,77 @@ final class SettingsFixTests: XCTestCase {
         controller.refreshControls()
         XCTAssertGreaterThan(tab.reloadCount, before, "a shortcut change did not reload the table")
     }
+
+    // MARK: Restore All pressed twice asks once (R2M11)
+
+    /// The second press arrives while the first sheet is still up; it must
+    /// not queue a second confirmation.
+    func testRestoreAllPressedTwiceAsksOnce() async throws {
+        let controller = makeController()
+        var asked = 0
+        SettingsWindowController.confirmRestore = { _, _ in
+            asked += 1
+            await Task.yield()
+            return .alertSecondButtonReturn
+        }
+        let first = Task { await controller.confirmRestoreAllDefaults() }
+        let second = Task { await controller.confirmRestoreAllDefaults() }
+        await first.value
+        await second.value
+        XCTAssertEqual(asked, 1, "two presses showed \(asked) confirmations")
+    }
+
+    // MARK: Restore Keyboard Defaults asks first (R2M11)
+
+    /// Drives the button's action, which starts the confirmation as a task.
+    private func pressRestoreKeyboardDefaults(_ tab: KeyboardTabController) async {
+        tab.restoreKeyboardDefaults(nil)
+        for _ in 0..<10 { await Task.yield() }
+    }
+
+    func testRestoreKeyboardDefaultsAsksAndCancelKeepsShortcuts() async throws {
+        let menu = MainMenu.build()
+        let found = try XCTUnwrap(Shortcuts.commandItems(in: menu).first { $0.command.id == "file.new" })
+        Shortcuts.set(KeyShortcut("y", [.command, .shift]), for: found.command, applyingTo: menu)
+        let tab = KeyboardTabController(menuBar: { menu })
+        var shown: NSAlert?
+        SettingsWindowController.confirmRestore = { alert, _ in
+            shown = alert
+            return .alertSecondButtonReturn
+        }
+
+        await pressRestoreKeyboardDefaults(tab)
+
+        let alert = try XCTUnwrap(shown, "Restore Keyboard Defaults did not ask")
+        XCTAssertEqual(alert.messageText, "Restore all keyboard shortcuts to their defaults?")
+        XCTAssertEqual(alert.buttons.map(\.title), ["Restore", "Cancel"])
+        XCTAssertNotNil(Shortcuts.overrides()["file.new"], "Cancel removed the custom shortcut")
+    }
+
+    func testRestoreKeyboardDefaultsResetsWhenConfirmed() async throws {
+        let menu = MainMenu.build()
+        let found = try XCTUnwrap(Shortcuts.commandItems(in: menu).first { $0.command.id == "file.new" })
+        Shortcuts.set(KeyShortcut("y", [.command, .shift]), for: found.command, applyingTo: menu)
+        let tab = KeyboardTabController(menuBar: { menu })
+        var asked = 0
+        SettingsWindowController.confirmRestore = { _, _ in
+            asked += 1
+            return .alertFirstButtonReturn
+        }
+
+        await pressRestoreKeyboardDefaults(tab)
+
+        XCTAssertEqual(asked, 1)
+        XCTAssertNil(Shortcuts.overrides()["file.new"], "Restore did not reset the shortcut")
+    }
+
+    // MARK: Writing Tools wording (R2A12)
+
+    func testWritingToolsTooltipDoesNotNameApple() throws {
+        let controller = makeController()
+        let box = try XCTUnwrap(controller.viewCheckboxes[Defaults.showWritingToolsKey])
+        let tip = try XCTUnwrap(box.toolTip)
+        XCTAssertFalse(tip.contains("Apple"), "the tooltip names Apple: \(tip)")
+        XCTAssertTrue(tip.hasPrefix("Select to show Writing Tools"), tip)
+    }
 }

@@ -243,7 +243,7 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate, NSTe
                                   width: Layout.leftColumnWidth, height: Layout.checkboxHeight)
         let writing = viewCheckbox(Defaults.showWritingToolsKey, "Show Writing Tools and predictive text",
                                    frame: writingFrame)
-        writing.toolTip = "Select to show Apple Intelligence Writing Tools and inline predictive text while you type."
+        writing.toolTip = "Select to show Writing Tools and inline predictive text while you type."
         view.addSubview(writing)
         bottom = max(bottom, writingFrame.maxY)
 
@@ -419,7 +419,6 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate, NSTe
 
     /// The encoding a default names, or nil for Automatic.
     static func encoding(for key: DefaultsKey) -> String.Encoding? {
-        let raw = (Defaults.store.object(forKey: key.rawValue) as? NSNumber)?.intValue ?? Defaults.noStringEncoding
         return Defaults.encoding(key)
     }
 
@@ -526,6 +525,10 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate, NSTe
     /// Asks first (1.3.0 audit U6): every setting, every custom shortcut, the
     /// font and the window size go back at once, so the user must say so.
     func confirmRestoreAllDefaults() async {
+        // A second press while the sheet is up (R2M11) asks nothing more.
+        guard !isAskingToRestore else { return }
+        isAskingToRestore = true
+        defer { isAskingToRestore = false }
         let alert = NSAlert()
         alert.messageText = "Restore all settings to their defaults?"
         alert.informativeText = "This also resets your keyboard shortcuts, font and window size."
@@ -535,6 +538,9 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate, NSTe
         guard response == .alertFirstButtonReturn else { return }
         restoreAllDefaultsNow()
     }
+
+    /// True while Restore All Defaults waits for its confirmation.
+    private var isAskingToRestore = false
 
     /// Preferences.m:182-199, without the rich-text and HTML parts.
     private func restoreAllDefaultsNow() {
@@ -1103,6 +1109,18 @@ final class KeyboardTabController: NSObject, NSTableViewDataSource, NSTableViewD
     }
 
     @objc func restoreKeyboardDefaults(_ sender: Any?) {
+        Task { await confirmRestoreKeyboardDefaults() }
+    }
+
+    /// Asks before Restore Keyboard Defaults (R2M11), with the same
+    /// confirmation as Restore All Defaults.
+    func confirmRestoreKeyboardDefaults() async {
+        let alert = NSAlert()
+        alert.messageText = "Restore all keyboard shortcuts to their defaults?"
+        alert.addButton(withTitle: "Restore")
+        alert.addButton(withTitle: "Cancel")
+        let response = await SettingsWindowController.confirmRestore(alert, view.window)
+        guard response == .alertFirstButtonReturn else { return }
         if recordingID != nil { endRecording() }
         refusal = nil
         Shortcuts.restoreDefaults(applyingTo: menuBar())

@@ -85,6 +85,14 @@ final class DocumentMapView: NSView {
         // Hidden from VoiceOver (K10): a group with no children, value or
         // action only confused it. The text is read itself.
         setAccessibilityElement(false)
+        // Increase Contrast changed: the outline is drawn again (R2 uncertain item).
+        NSWorkspace.shared.notificationCenter.addObserver(
+            self, selector: #selector(displayOptionsChanged(_:)),
+            name: NSWorkspace.accessibilityDisplayOptionsDidChangeNotification, object: nil)
+    }
+
+    @objc private func displayOptionsChanged(_ notification: Notification) {
+        needsDisplay = true
     }
 
     @available(*, unavailable)
