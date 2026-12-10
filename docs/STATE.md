@@ -1,11 +1,17 @@
 # QuickEdit state
 
-Rewritten at each milestone, never appended. Last rewrite: 2026-10-28, version 1.2.3.
+Rewritten at each milestone, never appended. Last rewrite: 2026-12-09, version 1.3.0 (App Store prep, not yet released).
 
-Milestone: 1.2.3 (user request: a window resized by hand sets the size of new windows, saved to WidthInChars and HeightInChars) done. Next: the POST_MVP.md list, only when the user asks. Auto-update options researched (docs/research/autoupdate-options.html, pick Sparkle 2); the user chose to release without it for now.
-Branch / worktree / commit: dev is merged into main at each release. Work continues on dev (worktrees/dev).
-Unmerged work: none.
-Releases: 1.0 (2026-10-25); 1.0.1 (2026-10-26: About credit and README, repo made public, page at https://yili.dev/projects/quickedit/); 1.1.0 (2026-10-26: tabs); 1.2.0 (2026-10-26, tag on 05f87ca, DMG SHA-256 d69d92a2...6b51); 1.2.1 (2026-10-27, tag on 32d1936, DMG SHA-256 7d1ed999...7322); 1.2.2 (2026-10-28, DMG SHA-256 0fa0c813...7604); 1.2.3 (2026-10-28, DMG SHA-256 53c256a2...5211).
+Milestone: 1.3.0 App Store prep on branch `build/appstore` (tags appstore-m1, appstore-m2). Not merged to main or released yet: waiting for an unlocked screen (UI suite, Developer ID signing for the DMG) and the user's App Store certificates and profile.
+Branch / worktree / commit: build/appstore in the main checkout; dev and main are at 1.2.3.
+Releases: 1.0 to 1.2.3 as before (see git tags). 1.3.0: not yet.
+
+1.3.0 work (details: docs/reviews/appstore-audit/, docs/appstore/):
+- M1: private `_setMenuName:` removed; PrivacyInfo.xcprivacy; ITSAppUsesNonExemptEncryption; `./build.sh appstore` and `scripts/appstore-check.sh` (9 checks).
+- Audit: 6 Fable reviewers, 12 HIGH, all fixed in M2 by 9 builders. Round 2: 3 reviewers found regressions, fixed by 3 builders. Final review (consult.py done + adversarial Fable for Astra, out of usage) found 6 more, fixed by root.
+- Submission kit: docs/appstore/listing.md, screenshots (docs/appstore/screenshots, make.sh), web drafts docs/appstore/web (deploy at release), page https://claude.ai/artifact/EWZmwnYoJzJC2pr7NJ4BYb.
+- Not run: UI suite (screen locked; 6 UI tests updated blind), store-signed export, `./build.sh speed`.
+- Choices to check: Print… removed, Export as PDF has Cmd+P; LSHandlerRank Alternate; non-UTF-8 files over 512 MB refused; saved Print key moves to Export as PDF; binary and known non-text types stay Viewer; privacy contact is GitHub issues.
 
 1.2.3 checks:
 - Builder: a native Opus builder (runner sandbox cannot run Xcode). Root reviewed the diff; no outside review (small change).
