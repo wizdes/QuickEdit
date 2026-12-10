@@ -9,3 +9,4 @@ xcuserdata/
 bench/fixtures/
 bench/bin/
 QuickEdit.xcodeproj/
+builds/*.pkg
