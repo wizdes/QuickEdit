@@ -1,0 +1,17 @@
+{
+  "name": "QuickEdit",
+  "parts": [
+    {"id": "app", "path": "QuickEdit/App", "what": "App delegate, main menu, test hooks"},
+    {"id": "document", "path": "QuickEdit/Document", "what": "NSDocument, file reading and writing, encodings, large files, PDF"},
+    {"id": "window", "path": "QuickEdit/Window", "what": "Window controller, text views, gutter, map, settings, panels"},
+    {"id": "support", "path": "QuickEdit/Support", "what": "Defaults, page layout, shortcuts"},
+    {"id": "resources", "path": "QuickEdit/Resources", "what": "Info.plist, entitlements, icon, privacy manifest"},
+    {"id": "build", "path": "build.sh", "what": "Build, test, DMG and App Store packaging"},
+    {"id": "scripts", "path": "scripts", "what": "DMG and App Store check scripts"},
+    {"id": "tests", "path": "QuickEditTests", "what": "Unit tests"},
+    {"id": "uitests", "path": "QuickEditUITests", "what": "UI tests"}
+  ],
+  "edges": [
+    ["app", "document"], ["app", "window"], ["document", "window"], ["window", "support"], ["build", "scripts"], ["build", "resources"]
+  ]
+}
