@@ -36,8 +36,58 @@ final class DocumentController: NSDocumentController {
             throw CocoaError(.fileReadUnknown, userInfo: [NSURLErrorKey: url])
         }
         if type.conforms(to: .text) { return TextDocument.plainTextType }
-        if type.conforms(to: .data), values.isRegularFile == true { return TextDocument.plainTextType }
+        // R2F2: only a file whose start is text becomes plain text; binary
+        // data (PNG, zip, Mach-O) keeps public.data, shown and never saved
+        // in place.
+        if type.conforms(to: .data), values.isRegularFile == true, try Self.startsAsText(url) {
+            return TextDocument.plainTextType
+        }
         return type.identifier
+    }
+
+    /// Bytes read to decide whether a file of `public.data` is text.
+    private nonisolated static let textSampleSize = 8192
+
+    /// True when the file's first 8 KB is text: a UTF-8 or UTF-16 byte order
+    /// mark, or no NUL byte and valid UTF-8. A character cut at the end of
+    /// the sample is allowed (the file goes on past it). A legacy-encoded
+    /// file with no extension (Latin 1, no NUL) is not text here: it keeps
+    /// the Save As path, as before.
+    nonisolated static func startsAsText(_ url: URL) throws -> Bool {
+        let handle = try FileHandle(forReadingFrom: url)
+        defer {
+            do {
+                try handle.close()
+            } catch {
+                FileHandle.standardError.write(Data("QuickEdit: could not close \(url.lastPathComponent) after reading its start: \(error)\n".utf8))
+            }
+        }
+        let sample = [UInt8](try handle.read(upToCount: textSampleSize) ?? Data())
+        let boms: [[UInt8]] = [[0xEF, 0xBB, 0xBF], [0xFF, 0xFE], [0xFE, 0xFF]]
+        if boms.contains(where: { sample.starts(with: $0) }) { return true }
+        if sample.contains(0) { return false }
+        return isUTF8Prefix(sample, mayEndInsideCharacter: sample.count == textSampleSize)
+    }
+
+    /// True when `bytes` is valid UTF-8. With `mayEndInsideCharacter`, an
+    /// incomplete multibyte character at the very end is allowed.
+    nonisolated static func isUTF8Prefix(_ bytes: [UInt8], mayEndInsideCharacter: Bool) -> Bool {
+        var end = bytes.count
+        if mayEndInsideCharacter {
+            // Find the last lead byte, at most 3 bytes back (a sequence is at most 4 bytes).
+            var index = bytes.count - 1
+            var continuation = 0
+            while index >= 0, continuation < 3, bytes[index] & 0xC0 == 0x80 {
+                index -= 1
+                continuation += 1
+            }
+            if index >= 0 {
+                let lead = bytes[index]
+                let length = lead >= 0xF0 ? 4 : lead >= 0xE0 ? 3 : lead >= 0xC0 ? 2 : 1
+                if length > 1, bytes.count - index < length { end = index }
+            }
+        }
+        return String(bytes: bytes[0..<end], encoding: .utf8) != nil
     }
 
     // MARK: Open panel encoding (reference/apple/DocumentController.m:296-338)

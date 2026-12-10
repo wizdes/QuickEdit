@@ -97,6 +97,18 @@ final class BlankUntitledCloseTests: XCTestCase {
         document.updateChangeCount(.changeCleared)
     }
 
+    /// R2F6: text typed and then deleted (no Undo registered here) still
+    /// counts: the window asks. Space alone (above) closes at once.
+    /// Checks the decision only (`isBlankUntitled`), never canClose: a
+    /// canClose that asks presents a real save sheet and waits for it.
+    func testTypedThenDeletedUntitledAsks() throws {
+        let (document, _) = try editedUntitled("abc")
+        document.textStorage.replaceCharacters(in: NSRange(location: 0, length: 3), with: "")
+        document.updateChangeCount(.changeDone)
+        XCTAssertFalse(document.isBlankUntitled, "text was typed in this window, so it asks on close")
+        document.updateChangeCount(.changeCleared)
+    }
+
     /// Only the first 1 MB is read: a longer text is not checked and asks,
     /// so a huge paste never stalls the close.
     func testOverTheScanLimitAsks() throws {
@@ -183,9 +195,11 @@ final class BlankUntitledCloseTests: XCTestCase {
         XCTAssertTrue(window.isRestorable, "a window with text must come back")
         blank.textStorage.replaceCharacters(in: NSRange(location: 0, length: 1), with: "")
         blank.updateChangeCount(.changeDone)
-        XCTAssertFalse(window.isRestorable)
+        // R2F6: the text was typed here once, so the window asks on close and
+        // stays on the saved list (it was off only while it was never typed in).
+        XCTAssertTrue(window.isRestorable, "a window that held typed text asks on close, so it stays listed")
         TextDocument.discardBlankUntitledDocuments(closing: false)
-        XCTAssertFalse(window.isRestorable)
+        XCTAssertTrue(window.isRestorable)
     }
 
     /// The review step of Quit forgets a blank window's edits and its

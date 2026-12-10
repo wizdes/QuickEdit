@@ -121,6 +121,13 @@ final class TextDocument: NSDocument {
         /// The clone a running save took of the file it wrote, inside its
         /// file access (M8 review row 41); adopted when the save succeeds.
         var savedClone: LargeFileOriginal?
+        /// Some edit put a non-whitespace character in the text, ever (R2F6).
+        /// Sticky: deleting the text again does not clear it.
+        var hasHeldText = false
+        /// The extension Save As and Save To propose for the name: "" for a
+        /// file with none (the name stays bare), the source's extension for a
+        /// Duplicate (R2F8). nil means the usual ".txt" for new names.
+        var keptExtension: String?
     }
     private nonisolated let state = Mutex(State())
 
@@ -209,6 +216,25 @@ final class TextDocument: NSDocument {
     /// main-actor check Swift would add by default (it crashed the app).
     override nonisolated init() {
         super.init()
+        // R2F6: every edit of the text, typed or not, is seen here.
+        NotificationCenter.default.addObserver(self, selector: #selector(qeTextStorageEdited(_:)),
+                                               name: NSTextStorage.didProcessEditingNotification, object: textStorage)
+    }
+
+    /// Records that the text held a non-whitespace character (R2F6). Runs
+    /// on the thread that edited the storage; only the inserted characters
+    /// are read (`editedRange`), and a longer insert counts as text.
+    @objc private nonisolated func qeTextStorageEdited(_ notification: Notification) {
+        let range = textStorage.editedRange
+        guard range.length > 0, !state.withLock({ $0.hasHeldText }) else { return }
+        let holdsText: Bool
+        if range.length > Self.blankScanLimit {
+            holdsText = true
+        } else {
+            let inserted = textStorage.mutableString.substring(with: range) as NSString
+            holdsText = inserted.rangeOfCharacter(from: CharacterSet.whitespacesAndNewlines.inverted).location != NSNotFound
+        }
+        if holdsText { state.withLock { $0.hasHeldText = true } }
     }
 
     override nonisolated class var autosavesInPlace: Bool { true }
@@ -242,10 +268,12 @@ final class TextDocument: NSDocument {
     static let blankScanLimit = 1_048_576
 
     /// No file yet, the text is empty or only whitespace and line ends
-    /// (`CharacterSet.whitespacesAndNewlines`), and Undo holds no text to
-    /// bring back (D9: Cmd+A, Delete, Cmd+W must still ask).
+    /// (`CharacterSet.whitespacesAndNewlines`), and no edit ever put a
+    /// non-whitespace character in it (R2F6: typed "abc" then deleted still
+    /// asks; typed Space alone closes at once). Cmd+A, Delete, Cmd+W still ask
+    /// (D9).
     var isBlankUntitled: Bool {
-        guard fileURL == nil, undoManager?.canUndo != true,
+        guard fileURL == nil, !state.withLock({ $0.hasHeldText }),
               textStorage.length <= Self.blankScanLimit else { return false }
         let string = textStorage.string as NSString
         return string.rangeOfCharacter(from: CharacterSet.whitespacesAndNewlines.inverted).location == NSNotFound
@@ -394,6 +422,8 @@ final class TextDocument: NSDocument {
         #endif
         let signpost = Signposts.beginRead()
         defer { Signposts.endRead(signpost) }
+        // R2F8: a file with no extension keeps its bare name in Save As.
+        state.withLock { $0.keptExtension = url.pathExtension.isEmpty ? "" : nil }
         switch DocumentController.takeOpenPanelEncoding(for: url) {
         case .some(.some(let chosen)): state.withLock { $0.openChoice = .encoding(chosen) }
         case .some(.none): state.withLock { $0.openChoice = .automatic }
@@ -712,8 +742,12 @@ final class TextDocument: NSDocument {
                     switch result {
                     case .cancelled:
                         document.reloadEnded(job)
-                    case .unchanged, .stillUndecodable:
+                    case .unchanged:
                         document.fileModificationDate = onDisk
+                        document.reloadEnded(job)
+                    case .stillUndecodable:
+                        // R2F3: the bytes still cannot be read, so the date
+                        // stays old: the next save asks about the other app's file.
                         document.reloadEnded(job)
                     case .failed(let error):
                         document.undecodableClone = clone
@@ -802,7 +836,13 @@ final class TextDocument: NSDocument {
     override func duplicate() throws -> NSDocument {
         if isReloading { throw reloadingError() }
         if cannotSaveACopy { throw noCopyError() }
-        return try super.duplicate()
+        let copy = try super.duplicate()
+        // R2F8: the copy's first save keeps this file's extension ("README copy.md").
+        if let text = copy as? TextDocument {
+            let source = fileURL?.pathExtension
+            text.state.withLock { $0.keptExtension = source }
+        }
+        return copy
     }
 
     /// Every window turns its checks, read-only state and title note on or
@@ -835,9 +875,13 @@ final class TextDocument: NSDocument {
     override nonisolated func fileNameExtension(forType typeName: String,
                                                 saveOperation: NSDocument.SaveOperationType) -> String? {
         switch saveOperation {
-        case .saveOperation, .autosaveInPlaceOperation: nil
-        default: "txt"
+        case .saveOperation, .autosaveInPlaceOperation: return nil
+        default: break
         }
+        // R2F8: a file with no extension, or a Duplicate of one, keeps its
+        // bare name; a Duplicate of README.md keeps ".md".
+        if let kept = state.withLock({ $0.keptExtension }) { return kept.isEmpty ? nil : kept }
+        return "txt"
     }
 
     /// Every save, autosave included, starts here on the main thread.
@@ -881,9 +925,15 @@ final class TextDocument: NSDocument {
             super.save(to: url, ofType: typeName, for: saveOperation) { error in
                 // Save As or Save To a new file: the new file is not the
                 // lossily read one, so the question is not asked again (X5).
-                if error == nil, saveOperation == .saveAsOperation || saveOperation == .saveToOperation,
-                   url.standardizedFileURL != previousURL {
+                // R2F5: Save To keeps the document on the lossy file, so the
+                // flag stays; only Save As moves it to a new file.
+                if error == nil, saveOperation == .saveAsOperation, url.standardizedFileURL != previousURL {
                     self.loadedLossily = false
+                }
+                // The name now has the extension the file was saved with, so
+                // the next Save As proposes the same kind of name (R2F8).
+                if error == nil, saveOperation == .saveAsOperation {
+                    self.state.withLock { $0.keptExtension = url.pathExtension }
                 }
                 if error == nil, let written {
                     // After a good Save or Save As the chosen encoding becomes
@@ -1133,8 +1183,8 @@ final class TextDocument: NSDocument {
     /// Whether the stored text can be held in `encoding`, one check per call.
     private func storedTextFits(_ encoding: String.Encoding) -> Bool {
         Self.fitChecks += 1
-        // The storage's own NSString, not a bridged String copy (K7).
-        return (textStorage.string as NSString).canBeConverted(to: encoding.rawValue)
+        // The storage's own NSString, not a bridged String copy (K7, R2F9).
+        return textStorage.mutableString.canBeConverted(to: encoding.rawValue)
     }
 
     /// Turns off every item whose encoding cannot hold `text`, unless items x
@@ -1146,6 +1196,14 @@ final class TextDocument: NSDocument {
             guard let encoding = EncodingManager.encoding(of: item), !PlainTextIO.holdsAnyText(encoding) else { continue }
             item.isEnabled = text.canBeConverted(to: encoding)
         }
+    }
+
+    /// Runs `disableUnfitItems` on the stored text only when it is within
+    /// the large-file threshold (R2F9): the check of the length comes first,
+    /// so a large text is never copied into a String for the pop-up.
+    private func disableUnfitItemsForStoredText(in popUp: NSPopUpButton) {
+        guard textStorage.length <= Self.largeFileThreshold else { return }
+        Self.disableUnfitItems(in: popUp, text: textStorage.string)
     }
 
     /// TextEdit's encoding pop-up and ".txt" checkbox (Document.m:1266-1321),
@@ -1174,9 +1232,9 @@ final class TextDocument: NSDocument {
             // Also after a Customize Encodings change refills it (M3+M5 review row 6).
             popUp.refreshEnabledItems = { [weak self] popUp in
                 guard let self else { return }
-                Self.disableUnfitItems(in: popUp, text: self.textStorage.string)
+                self.disableUnfitItemsForStoredText(in: popUp)
             }
-            Self.disableUnfitItems(in: popUp, text: textStorage.string)
+            disableUnfitItemsForStoredText(in: popUp)
         }
         accessory.addSubview(popUp)
 
@@ -1189,7 +1247,7 @@ final class TextDocument: NSDocument {
         checkbox.setFrameOrigin(NSPoint(x: 234, y: 7))
         accessory.addSubview(checkbox)
         savePanel.accessoryView = accessory
-        PlainTextExtensionPanelDelegate.install(on: savePanel)
+        PlainTextExtensionPanelDelegate.install(on: savePanel, keeping: nameKeptInSavePanel())
 
         applyExtensionChoice(checkbox.state == .on, to: savePanel)
         if let fileURL, !fileURL.pathExtension.isEmpty {
@@ -1205,6 +1263,17 @@ final class TextDocument: NSDocument {
             savePanel.nameFieldStringValue = name ?? displayName ?? ""
         }
         return true
+    }
+
+    /// The name the Save panel keeps as typed, never given ".txt" (R2F1, R2F8):
+    /// the file's own name, or the name of a Duplicate of a file with no
+    /// extension. nil for other new documents.
+    private func nameKeptInSavePanel() -> String? {
+        if let fileURL {
+            return (try? fileURL.resourceValues(forKeys: [.nameKey]).name) ?? fileURL.lastPathComponent
+        }
+        let bareDuplicate = state.withLock { $0.keptExtension == "" }
+        return bareDuplicate ? displayName : nil
     }
 
     /// Document.m:743-745.
@@ -1721,7 +1790,7 @@ final class SheetAlertPresenter: DocumentAlertPresenter {
     static func lossyAlert() -> NSAlert {
         let alert = NSAlert()
         alert.messageText = "Are you sure you want to modify the document in place?"
-        alert.informativeText = "Some characters in this file could not be read. Saving will replace them permanently."
+        alert.informativeText = "Saving may change bytes in this file that QuickEdit could not keep exactly."
         alert.addButton(withTitle: "Duplicate")
         alert.addButton(withTitle: "Cancel")
         alert.addButton(withTitle: "Overwrite")

@@ -80,6 +80,43 @@ final class SaveInPlaceTests: XCTestCase {
         try await roundTrip("app.conf", "port=80\n", edit: "host=local\n", expected: "port=80\nhost=local\n")
     }
 
+    // MARK: Round 2 (R2F2): binary data stays data
+
+    private func typeOf(named name: String, _ bytes: [UInt8]) throws -> String {
+        let url = folder.appendingPathComponent(name)
+        try Data(bytes).write(to: url)
+        return try NSDocumentController.shared.typeForContents(of: url)
+    }
+
+    /// A PNG header with no extension (public.data) is binary: it stays
+    /// public.data, a Viewer type, and is never saved in place as text.
+    func testBinaryPNGWithoutExtensionStaysData() throws {
+        let png: [UInt8] = [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A] + [UInt8](repeating: 0, count: 24)
+        XCTAssertEqual(try typeOf(named: "picture", png), "public.data")
+    }
+
+    /// A NUL byte makes the file binary, even when the rest is ASCII.
+    func testNULByteWithoutExtensionStaysData() throws {
+        XCTAssertEqual(try typeOf(named: "blob", [0x61, 0x00, 0x62, 0x0A]), "public.data")
+    }
+
+    /// Legacy-encoded text with no extension (Latin 1, no NUL, not UTF-8)
+    /// stays public.data: it keeps the Save As path, as before.
+    func testLatin1WithoutExtensionStaysData() throws {
+        XCTAssertEqual(try typeOf(named: "legacy", Array("caf".utf8) + [0xE9, 0x0A]), "public.data")
+    }
+
+    /// A UTF-8 character cut by the 8 KB sample still counts as UTF-8.
+    func testUTF8CutAtTheSampleEndIsPlainText() throws {
+        let bytes = [UInt8](repeating: 0x61, count: 8191) + [0xC3, 0xA9, 0x0A] // "é" straddles byte 8192
+        XCTAssertEqual(try typeOf(named: "cut", bytes), TextDocument.plainTextType)
+    }
+
+    /// A UTF-16 file with a byte order mark is text, NULs and all.
+    func testUTF16WithBOMWithoutExtensionIsPlainText() throws {
+        XCTAssertEqual(try typeOf(named: "utf16", [0xFF, 0xFE, 0x61, 0x00, 0x0A, 0x00]), TextDocument.plainTextType)
+    }
+
     // MARK: Folders keep AppKit's own refusal
 
     func testFolderDoesNotGetPlainText() throws {
