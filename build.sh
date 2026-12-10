@@ -18,6 +18,14 @@
 #                                     full tests, then Release build, DMG to builds/QuickEdit-<name>.dmg
 #                                     (scripts/make-dmg.sh: the app and the DMG notarized and stapled
 #                                     when the keychain is open; never a zip)
+#   ./build.sh appstore               Mac App Store package builds/QuickEdit-<version>-appstore.pkg:
+#                                     archive at build/appstore/QuickEdit.xcarchive (OTHER_SWIFT_FLAGS
+#                                     -D APPSTORE, never notarized), then scripts/appstore-check.sh must
+#                                     pass, then -exportArchive with scripts/ExportOptions-appstore.plist.
+#                                     Needs the "Apple Distribution" and "3rd Party Mac Developer
+#                                     Installer" (or "Mac Installer Distribution") identities and the
+#                                     profile named by QE_APPSTORE_PROFILE (default "QuickEdit Mac App
+#                                     Store"). Without them: "archive OK, store signing skipped: ...", exit 2.
 # Every command prints its result and exits non-zero on failure.
 set -euo pipefail
 
@@ -31,6 +39,11 @@ ENTITLEMENTS="$ROOT/QuickEdit/Resources/QuickEdit.entitlements"
 DEVID="Developer ID Application: Yi Li (8Q5V8XK85Y)"
 NOTARY_PROFILE="fastpad-notary"
 BUILD_NUMBER="$(git -C "$ROOT" rev-list --count HEAD 2>/dev/null || echo 1)"
+APPSTORE_PROFILE="${QE_APPSTORE_PROFILE:-QuickEdit Mac App Store}"
+# bench/tests/build-sh-test.sh only: stand-in folders, so its fake xcodebuild
+# never writes into this checkout's build/ or builds/.
+APPSTORE_DIR="${QE_TEST_APPSTORE_DIR:-$BUILD/appstore}"
+PKG_DIR="${QE_TEST_PKG_DIR:-$ROOT/builds}"
 
 die() { echo "FAILED: $*" >&2; exit 1; }
 
@@ -387,6 +400,115 @@ run_shell_tests() {
     echo "SHELL TESTS: PASS $ran of $ran"
 }
 
+# Mac App Store build (docs/contract.md). The archive is always made, unsigned
+# for the store (-exportArchive signs it). The static checks must pass before
+# the export makes the pkg. Nothing here notarizes or staples.
+
+# has_identity LIST NAME: true when security's LIST names NAME: ("NAME: ...").
+has_identity() { [[ "$1" == *"\"$2: "* ]]; }
+
+# True when a provisioning profile named APPSTORE_PROFILE is installed (Xcode
+# keeps them in one of these two folders).
+profile_installed() {
+    local dir file name decoded
+    decoded="$(mktemp -t qe-profile)"
+    for dir in "$HOME/Library/MobileDevice/Provisioning Profiles" \
+        "$HOME/Library/Developer/Xcode/UserData/Provisioning Profiles"; do
+        [ -d "$dir" ] || continue
+        for file in "$dir"/*.provisionprofile; do
+            [ -e "$file" ] || continue
+            if ! security cms -D -i "$file" >"$decoded" 2>/dev/null; then
+                echo "WARNING: cannot read the provisioning profile $file" >&2
+                continue
+            fi
+            name="$(/usr/libexec/PlistBuddy -c 'Print :Name' "$decoded" 2>/dev/null || true)"
+            if [ "$name" = "$APPSTORE_PROFILE" ]; then rm -f "$decoded"; return 0; fi
+        done
+    done
+    rm -f "$decoded"
+    return 1
+}
+
+# write_export_options OUT INSTALLER: the store export options with this profile.
+write_export_options() {
+    cp "$ROOT/scripts/ExportOptions-appstore.plist" "$1" || die "copy the export options to $1"
+    /usr/libexec/PlistBuddy -c "Set :provisioningProfiles:dev.yili.QuickEdit \"$APPSTORE_PROFILE\"" "$1" \
+        || die "set the profile in $1"
+    /usr/libexec/PlistBuddy -c "Set :installerSigningCertificate \"$2\"" "$1" || die "set the installer in $1"
+}
+
+appstore_build() {
+    generate
+    local version app archive log export_dir plist pkg name store_build
+    local installer="" dist_ok=0 profile_ok=0 skipped="" missing=0
+    version="$(sed -n 's/.*MARKETING_VERSION: *"\([^"]*\)".*/\1/p' "$ROOT/project.yml" | head -1)"
+    [ -n "$version" ] || die "no MARKETING_VERSION in project.yml"
+    # App Store Connect refuses a build number it has seen or a lower one, so
+    # store builds use a UTC timestamp, not the commit count.
+    store_build="$(date -u +%Y%m%d%H%M)"
+    local codesign_ids all_ids
+    codesign_ids="$(security find-identity -v -p codesigning)" || die "security find-identity -v -p codesigning"
+    all_ids="$(security find-identity -v)" || die "security find-identity -v"
+    if has_identity "$codesign_ids" "Apple Distribution"; then dist_ok=1; fi
+    for name in "3rd Party Mac Developer Installer" "Mac Installer Distribution"; do
+        if has_identity "$all_ids" "$name"; then installer="$name"; break; fi
+    done
+    if profile_installed; then profile_ok=1; fi
+
+    mkdir -p "$APPSTORE_DIR"
+    archive="$APPSTORE_DIR/QuickEdit.xcarchive"
+    rm -rf "$archive"
+    log="$APPSTORE_DIR/archive.log"
+    echo "xcodebuild: Mac App Store archive, version $version build $store_build (log: $log)"
+    if ! xcodebuild -project "$PROJECT" -scheme QuickEdit -configuration Release \
+        -archivePath "$archive" -derivedDataPath "$APPSTORE_DIR/DerivedData" \
+        "OTHER_SWIFT_FLAGS=\$(inherited) -D APPSTORE" CURRENT_PROJECT_VERSION="$store_build" \
+        CODE_SIGN_IDENTITY=- archive >"$log" 2>&1; then
+        grep -E ': error: |ARCHIVE FAILED' "$log" | head -20 >&2
+        die "App Store archive (log: $log)"
+    fi
+    app="$archive/Products/Applications/QuickEdit.app"
+    [ -d "$app" ] || die "no QuickEdit.app in the archive: $archive"
+
+    if [ "$dist_ok" -eq 0 ]; then
+        echo "MISSING identity: \"Apple Distribution\" (fix: install the Apple Distribution certificate for team 8Q5V8XK85Y, then run again)" >&2
+        skipped+="identity \"Apple Distribution\"; "; missing=1
+    fi
+    if [ -z "$installer" ]; then
+        echo "MISSING identity: \"3rd Party Mac Developer Installer\" (fix: install that installer certificate, or Mac Installer Distribution, for team 8Q5V8XK85Y, then run again)" >&2
+        skipped+="identity \"3rd Party Mac Developer Installer\"; "; missing=1
+    fi
+    if [ "$profile_ok" -eq 0 ]; then
+        echo "MISSING provisioning profile: \"$APPSTORE_PROFILE\" (fix: create a Mac App Store profile for dev.yili.QuickEdit, install it, or set QE_APPSTORE_PROFILE to its name)" >&2
+        skipped+="provisioning profile \"$APPSTORE_PROFILE\"; "; missing=1
+    fi
+    if [ "$missing" -eq 1 ]; then
+        echo "archive OK, store signing skipped: ${skipped%; }. Archive: $archive" >&2
+        exit 2
+    fi
+
+    echo "APP STORE CHECK: $app"
+    "$ROOT/scripts/appstore-check.sh" "$app" || die "scripts/appstore-check.sh failed; nothing exported"
+
+    export_dir="$APPSTORE_DIR/export"
+    rm -rf "$export_dir"
+    plist="$APPSTORE_DIR/ExportOptions.plist"
+    write_export_options "$plist" "$installer"
+    log="$APPSTORE_DIR/export.log"
+    echo "xcodebuild: -exportArchive (log: $log)"
+    if ! xcodebuild -exportArchive -archivePath "$archive" -exportPath "$export_dir" \
+        -exportOptionsPlist "$plist" >"$log" 2>&1; then
+        grep -E ': error: |EXPORT FAILED' "$log" | head -20 >&2
+        die "-exportArchive (log: $log)"
+    fi
+    [ -f "$export_dir/QuickEdit.pkg" ] || die "no QuickEdit.pkg in $export_dir"
+    mkdir -p "$PKG_DIR"
+    pkg="$PKG_DIR/QuickEdit-$version-appstore.pkg"
+    rm -f "$pkg"
+    mv "$export_dir/QuickEdit.pkg" "$pkg"
+    echo "appstore: $pkg ($(stat -f %z "$pkg") bytes)"
+}
+
 cmd="${1:-release}"
 case "$cmd" in
     release|"")
@@ -548,7 +670,10 @@ case "$cmd" in
             "$ROOT/scripts/make-dmg.sh" "$APP" "$dmg" ${dmg_flags[@]+"${dmg_flags[@]}"} || die "make-dmg.sh"
         echo "dist: $dmg ($(stat -f %z "$dmg") bytes)"
         ;;
+    appstore)
+        appstore_build
+        ;;
     *)
-        die "unknown command '$cmd' (use: release, test, unit, quick, only, speed, dist <name>)"
+        die "unknown command '$cmd' (use: release, test, unit, quick, only, speed, dist <name>, appstore)"
         ;;
 esac
