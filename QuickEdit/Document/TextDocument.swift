@@ -1370,7 +1370,8 @@ extension TextDocument {
         fixedPageLayout.withLock { $0 }
     }
 
-    /// File > Print… (Cmd+P). A Save panel for a PDF, never the Print panel.
+    /// The old File > Print… action (removed from the menu in 1.3.0; Export
+    /// as PDF… has Cmd+P). A Save panel for a PDF, never the Print panel.
     @objc func printToPDF(_ sender: Any?) {
         runPDFSavePanel()
     }
@@ -1403,7 +1404,7 @@ extension TextDocument {
         printOperationRequests += 1
         throw CocoaError(.featureUnsupported, userInfo: [
             NSLocalizedDescriptionKey: "QuickEdit does not print.",
-            NSLocalizedRecoverySuggestionErrorKey: "Use File > Print\u{2026} to save the document as a PDF.",
+            NSLocalizedRecoverySuggestionErrorKey: "Use File > Export as PDF\u{2026} to save the document as a PDF.",
         ])
     }
 
