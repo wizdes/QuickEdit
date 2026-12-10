@@ -136,7 +136,7 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate, NSTe
         restore.frame = Layout.restoreFrame
         restore.bezelStyle = .push
         restore.identifier = Self.restoreIdentifier
-        restore.toolTip = "Restore all preferences to their initial settings."
+        restore.toolTip = "Restore all settings to their initial values."
 
         let height = tabs.frame.maxY + Layout.tabTopMargin
         let content = NSView(frame: NSRect(x: 0, y: 0, width: Layout.windowWidth, height: height))
@@ -181,7 +181,7 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate, NSTe
         // Format (:923, :1028, :119). The Rich/Plain radio is dropped, so
         // "Wrap to page" moves left under the note.
         view.addSubview(header("Format", top: 3))
-        view.addSubview(label("Use the Format menu to choose settings for an open document.",
+        view.addSubview(label("These settings apply to new windows.",
                               frame: NSRect(x: 20, y: 22, width: 360, height: 14)))
         let wrap = checkbox(.showPageBreaks, "Wrap to page",
                             frame: NSRect(x: 20, y: 38, width: 195, height: Layout.checkboxHeight))
@@ -204,7 +204,7 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate, NSTe
         // Font (:968, :598, :638, :688). Only the plain text font row.
         view.addSubview(header("Font", top: 159))
         view.addSubview(label("Plain text font:", frame: NSRect(x: 20, y: 181, width: 83, height: 14)))
-        let change = NSButton(title: "Change...", target: self, action: #selector(changePlainTextFont(_:)))
+        let change = NSButton(title: "Change\u{2026}", target: self, action: #selector(changePlainTextFont(_:)))
         change.frame = NSRect(x: 103, y: 177, width: 77, height: 24)
         change.bezelStyle = .push
         change.controlSize = .small
@@ -270,7 +270,7 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate, NSTe
     /// HTML checkboxes, so it is left out and the rest moves up.
     private func makeOpenAndSaveTab() -> NSView {
         let view = FlippedView(frame: .zero)
-        view.addSubview(header("When Saving a File:", top: 3, x: 17, width: 113))
+        view.addSubview(header("When Saving a File", top: 3, x: 17, width: 113))
         let addExtension = checkbox(.addExtensionToNewPlainTextFiles, "Add \".txt\" extension to plain text files",
                                     frame: NSRect(x: 17, y: 22, width: 365, height: Layout.checkboxHeight))
         addExtension.toolTip = "Specify the default setting for the save option which automatically adds "
@@ -420,7 +420,7 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate, NSTe
     /// The encoding a default names, or nil for Automatic.
     static func encoding(for key: DefaultsKey) -> String.Encoding? {
         let raw = (Defaults.store.object(forKey: key.rawValue) as? NSNumber)?.intValue ?? Defaults.noStringEncoding
-        return raw == Defaults.noStringEncoding ? nil : String.Encoding(rawValue: UInt(raw))
+        return Defaults.encoding(key)
     }
 
     /// The font name as TextEdit shows it: display name and point size
@@ -443,7 +443,7 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate, NSTe
         fontNameField?.stringValue = Self.fontDescription(plainTextFont)
         select(Self.encoding(for: .plainTextEncoding), in: openEncodingPopUp)
         select(Self.encoding(for: .plainTextEncodingForWrite), in: saveEncodingPopUp)
-        keyboardTab?.reload()
+        keyboardTab?.defaultsDidChange()
     }
 
     // MARK: Tabs
@@ -511,8 +511,33 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate, NSTe
         Defaults.store.set(number.intValue, forKey: key.rawValue)
     }
 
-    /// Preferences.m:182-199, without the rich-text and HTML parts.
+    /// Asks before Restore All Defaults and returns the button pressed. The
+    /// default shows a sheet on the Settings window; tests replace it.
+    typealias RestoreConfirmation = @MainActor (NSAlert, NSWindow?) async -> NSApplication.ModalResponse
+    static var confirmRestore: RestoreConfirmation = { alert, window in
+        guard let window else { return alert.runModal() }
+        return await alert.beginSheetModal(for: window)
+    }
+
     @objc func restoreAllDefaults(_ sender: Any?) {
+        Task { await confirmRestoreAllDefaults() }
+    }
+
+    /// Asks first (1.3.0 audit U6): every setting, every custom shortcut, the
+    /// font and the window size go back at once, so the user must say so.
+    func confirmRestoreAllDefaults() async {
+        let alert = NSAlert()
+        alert.messageText = "Restore all settings to their defaults?"
+        alert.informativeText = "This also resets your keyboard shortcuts, font and window size."
+        alert.addButton(withTitle: "Restore")
+        alert.addButton(withTitle: "Cancel")
+        let response = await Self.confirmRestore(alert, window)
+        guard response == .alertFirstButtonReturn else { return }
+        restoreAllDefaultsNow()
+    }
+
+    /// Preferences.m:182-199, without the rich-text and HTML parts.
+    private func restoreAllDefaultsNow() {
         // Finish a half-typed size first, so it cannot land after the reset.
         _ = window?.makeFirstResponder(nil)
         keyboardTab?.endRecording()
@@ -785,7 +810,7 @@ final class KeyboardTabController: NSObject, NSTableViewDataSource, NSTableViewD
         messageField.setAccessibilityIdentifier(Self.messageIdentifier.rawValue)
         messageField.setAccessibilityLabel("Shortcut message")
         messageField.font = Self.smallFont
-        messageField.frame = NSRect(x: Layout.side, y: messageTop + 2, width: innerWidth, height: Layout.messageHeight - 4)
+        messageField.frame = NSRect(x: Layout.side, y: messageTop, width: innerWidth, height: Layout.messageHeight)
         messageField.maximumNumberOfLines = 2
         messageField.isSelectable = false
         messageField.setAccessibilityRole(.staticText)
@@ -819,7 +844,31 @@ final class KeyboardTabController: NSObject, NSTableViewDataSource, NSTableViewD
     // MARK: Data
 
     /// Rebuilds the rows from the menu bar and redraws them.
+    /// How many times the table was rebuilt (tests count these).
+    private(set) var reloadCount = 0
+    /// The saved shortcuts as the table last showed them.
+    private var shownShortcuts: NSObject?
+
+    /// The saved shortcuts, as an object that compares with isEqual.
+    private static func savedShortcuts() -> NSObject? {
+        Defaults.store.object(forKey: Defaults.keyboardShortcutsKey) as? NSObject
+    }
+
+    /// Called on every defaults change. The table moves the VoiceOver cursor
+    /// when it reloads, so it reloads only when the shortcuts changed (1.3.0
+    /// audit K9).
+    func defaultsDidChange() {
+        let saved = Self.savedShortcuts()
+        switch (saved, shownShortcuts) {
+        case (nil, nil): return
+        case let (new?, old?) where new.isEqual(old): return
+        default: reload()
+        }
+    }
+
     func reload() {
+        reloadCount += 1
+        shownShortcuts = Self.savedShortcuts()
         rows = menuBar().map(Shortcuts.rows(for:)) ?? []
         let selected = recordingID.flatMap(row(of:)) ?? tableView.selectedRow
         tableView.reloadData()
@@ -1072,10 +1121,12 @@ final class KeyboardTabController: NSObject, NSTableViewDataSource, NSTableViewD
         guard let refusal else {
             guard isRecording else {
                 messageField.stringValue = ""
+                messageField.setAccessibilityValue(nil)
                 return
             }
             messageField.attributedStringValue = NSAttributedString(string: Self.hintText, attributes: [
                 .font: Self.smallFont, .foregroundColor: Self.dimTextColor])
+            messageField.setAccessibilityValue(Self.hintText)
             return
         }
         let text = NSMutableAttributedString()

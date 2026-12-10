@@ -78,9 +78,11 @@ final class EncodingManager: NSObject {
     // MARK: Changing the list
 
     /// Saves a new list and tells every pop-up (EncodingManager.m:255-267).
-    func setEnabled(_ encodings: [String.Encoding]) {
+    /// `reloadTable` is false when the panel's own checkbox already shows the
+    /// new state: a reload would drop its keyboard and VoiceOver focus.
+    func setEnabled(_ encodings: [String.Encoding], reloadTable: Bool = true) {
         Defaults.store.set(encodings.map { NSNumber(value: $0.rawValue) }, forKey: DefaultsKey.encodings.rawValue)
-        listDidChange()
+        listDidChange(reloadTable: reloadTable)
     }
 
     /// Removes the saved list, so the first-run list applies again (:319-325).
@@ -89,8 +91,8 @@ final class EncodingManager: NSObject {
         listDidChange()
     }
 
-    private func listDidChange() {
-        tableView?.reloadData()
+    private func listDidChange(reloadTable: Bool = true) {
+        if reloadTable { tableView?.reloadData() }
         NotificationCenter.default.post(name: Self.listChanged, object: nil)
     }
 
@@ -180,14 +182,27 @@ final class EncodingManager: NSObject {
         scroll.autoresizingMask = [.width, .height]
         content.addSubview(scroll)
 
-        let buttons: [(String, Selector, NSRect, NSView.AutoresizingMask)] = [
-            ("Select all", #selector(selectAll(_:)), NSRect(x: 1, y: 9, width: 73, height: 28), [.maxXMargin]),
-            ("Clear all", #selector(clearAll(_:)), NSRect(x: 72, y: 9, width: 70, height: 28), [.maxXMargin]),
-            ("Revert to default", #selector(revertToDefault(_:)), NSRect(x: 220, y: 9, width: 115, height: 28), [.minXMargin]),
+        // Small controls in the small system font: the frames were made for
+        // them, and regular size truncated the titles. The left pair keeps its
+        // left edge; Revert to Default keeps its right edge at x 335.
+        let buttons: [(String, Selector, NSView.AutoresizingMask)] = [
+            ("Select All", #selector(selectAll(_:)), [.maxXMargin]),
+            ("Clear All", #selector(clearAll(_:)), [.maxXMargin]),
+            ("Revert to Default", #selector(revertToDefault(_:)), [.minXMargin]),
         ]
-        for (title, action, frame, mask) in buttons {
+        var left: CGFloat = 1
+        for (title, action, mask) in buttons {
             let button = NSButton(title: title, target: self, action: action)
-            button.frame = frame
+            button.controlSize = .small
+            button.font = NSFont.systemFont(ofSize: NSFont.systemFontSize(for: .small))
+            button.bezelStyle = .push
+            button.sizeToFit()
+            if mask.contains(.minXMargin) {
+                button.setFrameOrigin(NSPoint(x: 335 - button.frame.width, y: 9))
+            } else {
+                button.setFrameOrigin(NSPoint(x: left, y: 9))
+                left = button.frame.maxX + 8
+            }
             button.autoresizingMask = mask
             content.addSubview(button)
         }
@@ -210,7 +225,7 @@ final class EncodingManager: NSObject {
         let encoding = Self.allAvailableEncodings[row]
         var enabled = Set(Self.enabledEncodings().map(\.rawValue))
         if sender.state == .on { enabled.insert(encoding.rawValue) } else { enabled.remove(encoding.rawValue) }
-        setEnabled(Self.allAvailableEncodings.filter { enabled.contains($0.rawValue) })
+        setEnabled(Self.allAvailableEncodings.filter { enabled.contains($0.rawValue) }, reloadTable: false)
     }
 }
 
