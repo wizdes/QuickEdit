@@ -12,6 +12,11 @@ import os
 /// makes Swift check that at run time for its delegate calls.
 final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTextViewDelegate,
     @preconcurrency NSLayoutManagerDelegate {
+    /// The smallest text area a hand resize can leave, in characters of the
+    /// new-document font, so a window never opens as a sliver.
+    static let minimumColumns = 20
+    static let minimumRows = 5
+
     /// One layout manager for every text view in this window.
     let layoutManager: NSLayoutManager
     let scrollView: ScalingScrollView
@@ -86,6 +91,7 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTe
         window.isReleasedWhenClosed = false
         super.init(window: window)
         window.delegate = self
+        window.contentMinSize = minimumContentSize()
         // A file dropped on the title bar (or anywhere outside the text)
         // opens it (P72); the text view takes its own drops.
         window.registerForDraggedTypes([.fileURL])
@@ -689,8 +695,24 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTe
         scrollSize.width += sideWidth
         let original = window.frame
         var frame = window.frameRect(forContentRect: NSRect(origin: .zero, size: scrollSize))
+        // The window never opens bigger than the screen it is on, so a
+        // 10000-column width still fits (WidthInChars is capped at 10000).
+        if let visible = (window.screen ?? NSScreen.main)?.visibleFrame {
+            frame.size.width = min(frame.width, visible.width)
+            frame.size.height = min(frame.height, visible.height)
+        }
         frame.origin = NSPoint(x: original.minX, y: original.maxY - frame.height)
         window.setFrame(frame, display: true)
+    }
+
+    /// The smallest content size a hand resize can leave: the minimum text
+    /// area, the padding, and the gutter and map beside it.
+    func minimumContentSize() -> NSSize {
+        let font = TextViewFactory.plainFont()
+        let width = CGFloat(Self.minimumColumns) * TextViewFactory.xAdvance(of: font)
+            + 2 * MultiplePageView.textPadding + sideWidth
+        let height = CGFloat(Self.minimumRows) * TextViewFactory.lineHeight(of: font)
+        return NSSize(width: width.rounded(.up), height: height.rounded(.up))
     }
 
     /// The text area size for the current window frame (DocumentWindowController.m:884-897).
@@ -1001,16 +1023,17 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTe
     }
 
     /// The text area in characters of the new-document font, the reverse of
-    /// `TextViewFactory.initialContentSize()`. Nil in Wrap to Page (sized for
-    /// the page) and in full screen (sized for the screen).
+    /// `TextViewFactory.initialContentSize()`. The area is in window points,
+    /// which zoom does not change, so it is not divided by magnification.
+    /// Never less than `minimumColumns` x `minimumRows`. Nil in Wrap to Page
+    /// (sized for the page) and in full screen (sized for the screen).
     func textSizeInCharacters() -> (columns: Int, rows: Int)? {
         guard !hasMultiplePages, let window, !window.styleMask.contains(.fullScreen) else { return nil }
         let font = TextViewFactory.plainFont()
-        let scale = max(scrollView.magnification, ScalingScrollView.minimumScale)
         let area = currentViewSize(scrollerStyle: scrollView.scrollerStyle)
-        let columns = Int((area.width / scale / TextViewFactory.xAdvance(of: font)).rounded())
-        let rows = Int((area.height / scale / TextViewFactory.lineHeight(of: font)).rounded())
-        return (min(max(columns, 1), 10_000), min(max(rows, 1), 10_000))
+        let columns = Int((area.width / TextViewFactory.xAdvance(of: font)).rounded())
+        let rows = Int((area.height / TextViewFactory.lineHeight(of: font)).rounded())
+        return (min(max(columns, Self.minimumColumns), 10_000), min(max(rows, Self.minimumRows), 10_000))
     }
 
     func windowDidMove(_ notification: Notification) {

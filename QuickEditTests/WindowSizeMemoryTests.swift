@@ -125,8 +125,54 @@ final class WindowSizeMemoryTests: XCTestCase {
         controller.scrollView.zoomIn(nil)
         settle(controller)
         XCTAssertEqual(controller.scrollView.magnification, 2, accuracy: 0.01)
-        // 120 x 40 characters on screen at 200% are 60 x 20 at actual size.
+        // 120 x 40 characters on screen at 200% are 120 x 40 at actual size:
+        // the window area is in points, which zoom does not change.
         resizeByHand(controller, columns: 120, rows: 40)
-        XCTAssertTrue(savedSize() == (60, 20), "saved \(savedSize())")
+        XCTAssertTrue(savedSize() == (120, 40), "saved \(savedSize())")
+    }
+
+    func testMinimumContentSizeFitsTwentyByFiveCharacters() throws {
+        let controller = try window()
+        let minimum = try XCTUnwrap(controller.window?.contentMinSize)
+        let width = CGFloat(DocumentWindowController.minimumColumns) * TextViewFactory.xAdvance(of: font)
+        let height = CGFloat(DocumentWindowController.minimumRows) * TextViewFactory.lineHeight(of: font)
+        XCTAssertEqual(DocumentWindowController.minimumColumns, 20)
+        XCTAssertEqual(DocumentWindowController.minimumRows, 5)
+        XCTAssertGreaterThanOrEqual(minimum.width, width, "min width \(minimum.width) for \(width)")
+        XCTAssertGreaterThanOrEqual(minimum.height, height, "min height \(minimum.height) for \(height)")
+    }
+
+    func testZoomedOutSavesPhysicalSizeInCharacters() throws {
+        let controller = try window()
+        controller.scrollView.magnification = 0.25
+        settle(controller)
+        XCTAssertEqual(controller.scrollView.magnification, 0.25, accuracy: 0.01)
+        // 72 x 20 characters of the window at 25% are 72 x 20 at actual size, not 4x.
+        resizeByHand(controller, columns: 72, rows: 20)
+        XCTAssertTrue(savedSize() == (72, 20), "saved \(savedSize())")
+    }
+
+    func testTinyFrameSavesNoLessThanTwentyByFive() throws {
+        let controller = try window()
+        let origin = controller.window?.frame.origin ?? .zero
+        controller.window?.setFrame(NSRect(origin: origin, size: NSSize(width: 40, height: 40)), display: true)
+        settle(controller)
+        controller.windowDidEndLiveResize(Notification(name: NSWindow.didEndLiveResizeNotification,
+                                                       object: controller.window))
+        let (columns, rows) = savedSize()
+        XCTAssertGreaterThanOrEqual(columns, DocumentWindowController.minimumColumns, "saved \(savedSize())")
+        XCTAssertGreaterThanOrEqual(rows, DocumentWindowController.minimumRows, "saved \(savedSize())")
+    }
+
+    func testHugeWidthOpensInsideTheScreen() throws {
+        Defaults.store.set(10_000, forKey: DefaultsKey.widthInChars.rawValue)
+        let controller = try window()
+        let visible = try XCTUnwrap(NSScreen.main?.visibleFrame)
+        let frame = try XCTUnwrap(controller.window?.frame)
+        XCTAssertLessThanOrEqual(frame.width, visible.width, "window \(frame) on screen \(visible)")
+        XCTAssertLessThanOrEqual(frame.height, visible.height, "window \(frame) on screen \(visible)")
+        let text = controller.scrollView.frame
+        XCTAssertLessThanOrEqual(text.width, visible.width, "text area \(text) on screen \(visible)")
+        XCTAssertLessThanOrEqual(controller.window?.contentView?.frame.width ?? 0, visible.width, "content view on screen \(visible)")
     }
 }
