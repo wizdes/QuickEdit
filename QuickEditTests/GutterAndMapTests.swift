@@ -180,6 +180,25 @@ final class GutterAndMapTests: XCTestCase {
         }
     }
 
+    /// m2 menu cleanup: Wrap to Page hides the gutter and the map, so both
+    /// View items are off while its window is in front (they did nothing).
+    func testViewItemsAreOffInWrapToPage() throws {
+        let controller = try window(numbered(60))
+        let document = try XCTUnwrap(controller.document as? TextDocument)
+        document.hasMultiplePages = true
+        let view = try XCTUnwrap(MainMenu.build().item(withTitle: "View")?.submenu)
+        controller.window?.orderFront(nil)
+        for title in ["Show Line Numbers", "Show Document Map"] {
+            let item = try XCTUnwrap(view.item(withTitle: title))
+            XCTAssertFalse(ViewOptionsCommand.shared.validateMenuItem(item), "\(title) is on in Wrap to Page")
+        }
+        document.hasMultiplePages = false
+        for title in ["Show Line Numbers", "Show Document Map"] {
+            let item = try XCTUnwrap(view.item(withTitle: title))
+            XCTAssertTrue(ViewOptionsCommand.shared.validateMenuItem(item), "\(title) is off in Wrap to Window")
+        }
+    }
+
     // MARK: Window size
 
     /// "Width: 60 characters" makes a text area of 60 x-advances plus the

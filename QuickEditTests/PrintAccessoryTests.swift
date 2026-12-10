@@ -34,7 +34,7 @@ final class PrintAccessoryTests: XCTestCase {
 
     func testCheckboxTitlesAndLayoutFromTheNib() {
         let accessory = PrintPanelAccessoryController(showsWrappingToFit: true)
-        XCTAssertEqual(accessory.headerCheckbox.title, "Print header and footer")
+        XCTAssertEqual(accessory.headerCheckbox.title, "Header and footer")
         XCTAssertEqual(accessory.rewrapCheckbox.title, "Rewrap contents to fit page")
         XCTAssertEqual(accessory.view.frame.size, NSSize(width: 406, height: 49))
         XCTAssertEqual(accessory.headerCheckbox.frame, NSRect(x: 105, y: 26, width: 196, height: 18))

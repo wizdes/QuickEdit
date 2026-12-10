@@ -60,11 +60,12 @@ final class ZoomTests: XCTestCase {
     func testViewMenuItems() throws {
         let menu = try viewMenu()
         // 1.2.0 added Show Line Numbers and Show Document Map.
-        XCTAssertEqual(menu.items.map(\.title), ["Actual Size", "Zoom In", "Zoom Out", "", "Show Line Numbers",
-                                                 "Show Document Map", "", "Enter Full Screen"])
-        XCTAssertTrue(menu.items[3].isSeparatorItem)
-        XCTAssertTrue(menu.items[6].isSeparatorItem)
-        let fullScreen = menu.items[7]
+        // m2 menu cleanup: a hidden "Zoom In" with the + key sits after Zoom In.
+        XCTAssertEqual(menu.items.map(\.title), ["Actual Size", "Zoom In", "Zoom In", "Zoom Out", "",
+                                                 "Show Line Numbers", "Show Document Map", "", "Enter Full Screen"])
+        XCTAssertTrue(menu.items[4].isSeparatorItem)
+        XCTAssertTrue(menu.items[7].isSeparatorItem)
+        let fullScreen = menu.items[8]
         XCTAssertEqual(fullScreen.action, #selector(NSWindow.toggleFullScreen(_:)))
         XCTAssertEqual(fullScreen.keyEquivalent, "f")
         XCTAssertEqual(fullScreen.keyEquivalentModifierMask, [.command, .control])
@@ -160,5 +161,59 @@ final class ZoomTests: XCTestCase {
         XCTAssertTrue(controller.scrollView.superview === controller.window?.contentView)
         choose(try item("Zoom In"), from: controller.textView)
         XCTAssertEqual(controller.scrollView.magnification, 2.0)
+    }
+
+    /// Cmd++ (Cmd+= with Shift on US, the + key on German and other ISO
+    /// keyboards) zooms in through a hidden second Zoom In. It has no
+    /// command id, so Settings > Keyboard does not list it.
+    func testZoomInHasAHiddenPlusKeyItem() throws {
+        let plus = try XCTUnwrap(try viewMenu().items.first { $0.keyEquivalent == "+" }, "no Zoom In with the + key")
+        XCTAssertEqual(plus.title, "Zoom In")
+        XCTAssertEqual(plus.action, #selector(ScalingScrollView.zoomIn(_:)))
+        XCTAssertEqual(plus.keyEquivalentModifierMask, [.command])
+        XCTAssertTrue(plus.isHidden)
+        XCTAssertTrue(plus.allowsKeyEquivalentWhenHidden)
+        XCTAssertNil(plus.representedObject, "the + item must not be a Keyboard-list command")
+        XCTAssertFalse(Shortcuts.commandItems(in: MainMenu.build()).contains { $0.item === plus })
+    }
+
+    /// Cmd+. (Actual Size) acts only when a document window's text view has
+    /// focus. A panel, the find bar or no window leaves it off, so Cmd+.
+    /// still cancels there.
+    func testActualSizeIsOnlyOnADocumentTextView() throws {
+        let document = TextDocument()
+        document.makeWindowControllers()
+        defer { document.close() }
+        let controller = try XCTUnwrap(document.windowControllers.first as? DocumentWindowController)
+        let window = try XCTUnwrap(controller.window)
+        let actual = try item("Actual Size")
+        let command = ActualSizeCommand.shared
+        let savedKeyWindow = command.keyWindow
+        defer { command.keyWindow = savedKeyWindow }
+        XCTAssertTrue(actual.target === command, "Actual Size goes through the one validator")
+
+        command.keyWindow = { window }
+        window.makeFirstResponder(controller.textView)
+        XCTAssertTrue(command.validateMenuItem(actual), "the text view has focus")
+        controller.scrollView.magnification = 2
+        NSApp.sendAction(try XCTUnwrap(actual.action), to: actual.target, from: actual)
+        XCTAssertEqual(controller.scrollView.magnification, 1.0, "Cmd+. resets the zoom")
+
+        // The find bar (a text field's field editor) has focus.
+        let field = NSTextField(frame: NSRect(x: 0, y: 0, width: 120, height: 22))
+        window.contentView?.addSubview(field)
+        window.makeFirstResponder(field)
+        XCTAssertFalse(command.validateMenuItem(actual), "the find field has focus")
+        controller.scrollView.magnification = 2
+        NSApp.sendAction(try XCTUnwrap(actual.action), to: actual.target, from: actual)
+        XCTAssertEqual(controller.scrollView.magnification, 2.0, "Cmd+. does nothing in the find field")
+
+        // A panel in front (Select Line, Settings) is not a document window.
+        let panel = NSPanel(contentRect: NSRect(x: 0, y: 0, width: 200, height: 100), styleMask: [.titled],
+                            backing: .buffered, defer: false)
+        command.keyWindow = { panel }
+        XCTAssertFalse(command.validateMenuItem(actual), "a panel is in front")
+        command.keyWindow = { nil }
+        XCTAssertFalse(command.validateMenuItem(actual), "no window is in front")
     }
 }

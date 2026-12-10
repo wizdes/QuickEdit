@@ -23,6 +23,11 @@ enum MainMenu {
         // of QuickEdit's and Show Tab Bar go (M11, TabBarRule.swift).
         TabMenuCleaner.shared.install(on: [window, view])
         let help = NSMenu(title: "Help")
+        // Opens the project page (m2 fix 3). No command id: it is not a
+        // Settings > Keyboard command.
+        let quickEditHelp = NSMenuItem(title: "QuickEdit Help", action: #selector(HelpCommand.openHelp(_:)), keyEquivalent: "")
+        quickEditHelp.target = HelpCommand.shared
+        help.addItem(quickEditHelp)
         mainMenu.addItem(submenuItem(help))
         NSApp.helpMenu = help
         // The user's custom shortcuts (U2); with none saved this only
@@ -87,16 +92,16 @@ enum MainMenu {
         // TextEdit 1.9 has Save All (Edit.nib, after Save As…); it stays.
         menu.addItem(item(id: "file.saveAll", "Save All", #selector(NSDocumentController.saveAllDocuments(_:))))
         // With autosavesInPlace, AppKit turns this item into the "Revert To" submenu.
+        // m2 fix 2 (kept): removing this item left the test host with no Revert
+        // at all, so it stays; AppKit's own Revert To still shows beside it.
         menu.addItem(item(id: "file.revert", "Revert to Saved", #selector(NSDocument.revertToSaved(_:))))
-        // User decision U1: no real printing. Both items show a Save panel
-        // for a PDF (TextDocument). Print… has its own action, and
-        // TextDocument sends printDocument: (Finder, scripts) to the same
-        // panel, so nothing reaches the system Print panel. Show
+        // User decision U1: no real printing. Export as PDF… shows a Save
+        // panel for a PDF (TextDocument) and has Cmd+P, so there is no Print…
+        // item. TextDocument still sends printDocument: (Finder, scripts) to
+        // the same panel, so nothing reaches the system Print panel. Show
         // Properties and Page Setup… are left out (Edit.nib:315-363).
         menu.addItem(.separator())
-        menu.addItem(item(id: "file.exportPDF", "Export as PDF\u{2026}", #selector(NSDocument.saveToPDF(_:))))
-        menu.addItem(.separator())
-        menu.addItem(item(id: "file.print", "Print\u{2026}", #selector(TextDocument.printToPDF(_:)), "p"))
+        menu.addItem(item(id: "file.exportPDF", "Export as PDF\u{2026}", #selector(NSDocument.saveToPDF(_:)), "p"))
         return menu
     }
 
@@ -195,8 +200,21 @@ enum MainMenu {
     /// to 100%. Zoom In is "=", not "+": a "+" item fires only with Shift.
     private static func viewMenu() -> NSMenu {
         let menu = NSMenu(title: "View")
-        menu.addItem(item(id: "view.actualSize", "Actual Size", #selector(ScalingScrollView.zoomToActualSize(_:)), "."))
+        // Cmd+. goes through ActualSizeCommand: it is off unless a document's
+        // text view has focus (m2 fix 6).
+        let actualSize = item(id: "view.actualSize", "Actual Size", #selector(ScalingScrollView.zoomToActualSize(_:)), ".")
+        actualSize.target = ActualSizeCommand.shared
+        menu.addItem(actualSize)
         menu.addItem(item(id: "view.zoomIn", "Zoom In", #selector(ScalingScrollView.zoomIn(_:)), "="))
+        // Cmd++ on keyboards where + is Shift+= (US) or a key of its own
+        // (German, ISO). Hidden, so one Zoom In shows; no command id, so
+        // Settings > Keyboard does not list it (m2 fix 5). The keypad +
+        // sends the same "+" character, so it needs no item of its own.
+        let zoomInPlus = NSMenuItem(title: "Zoom In", action: #selector(ScalingScrollView.zoomIn(_:)), keyEquivalent: "+")
+        zoomInPlus.keyEquivalentModifierMask = [.command]
+        zoomInPlus.isHidden = true
+        zoomInPlus.allowsKeyEquivalentWhenHidden = true
+        menu.addItem(zoomInPlus)
         menu.addItem(item(id: "view.zoomOut", "Zoom Out", #selector(ScalingScrollView.zoomOut(_:)), "-"))
         // The gutter and the map (1.2.0): app-wide settings, shown as a
         // check mark (ViewOptionsCommand).
@@ -311,6 +329,47 @@ final class ShareMenuValidator: NSObject, NSMenuDelegate {
     }
 }
 
+/// View > Actual Size (Cmd+.). It acts only when a document window's text
+/// view has focus. With a panel (Select Line, Settings) or the find bar in
+/// front it is off, so Cmd+. still cancels there (m2 fix 6).
+@MainActor
+final class ActualSizeCommand: NSObject, NSMenuItemValidation {
+    static let shared = ActualSizeCommand()
+
+    /// The window whose focus decides; tests replace it, as ShareMenuValidator does.
+    var keyWindow: @MainActor () -> NSWindow? = { NSApp.keyWindow }
+
+    /// The text view Actual Size acts on: the key window's first responder,
+    /// when it is a document window's own text view. Nil otherwise.
+    private func documentTextView() -> NSTextView? {
+        guard let window = keyWindow(),
+              let controller = window.windowController as? DocumentWindowController,
+              let text = window.firstResponder as? NSTextView,
+              controller.textViews.contains(where: { $0 === text }) else { return nil }
+        return text
+    }
+
+    /// Sends the scroll view's own action from the focused text view, so it
+    /// reaches ScalingScrollView through the responder chain.
+    @objc func zoomToActualSize(_ sender: Any?) {
+        guard let text = documentTextView() else { return }
+        _ = text.tryToPerform(#selector(ScalingScrollView.zoomToActualSize(_:)), with: sender)
+    }
+
+    func validateMenuItem(_ menuItem: NSMenuItem) -> Bool { documentTextView() != nil }
+}
+
+/// Help > QuickEdit Help: the project page, in the default browser (m2 fix 3).
+@MainActor
+final class HelpCommand: NSObject {
+    static let shared = HelpCommand()
+    static let helpURL = URL(string: "https://yili.dev/projects/quickedit/")!
+
+    @objc func openHelp(_ sender: Any?) {
+        NSWorkspace.shared.open(Self.helpURL)
+    }
+}
+
 /// View > Show Line Numbers and Show Document Map (1.2.0). Each flips its
 /// setting (Defaults.showLineNumbersKey, showDocumentMapKey) and every
 /// open document window follows at once. The check mark shows the setting.
@@ -344,7 +403,8 @@ final class ViewOptionsCommand: NSObject, NSMenuItemValidation {
 
     /// The check mark shows the setting. Both items are off while the
     /// document window in front holds a large file, which never shows the
-    /// gutter or the map.
+    /// gutter or the map, or while it is in Wrap to Page, which hides both
+    /// too (m2 fix 4).
     func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
         switch menuItem.action {
         case #selector(toggleLineNumbers(_:)):
@@ -356,7 +416,8 @@ final class ViewOptionsCommand: NSObject, NSMenuItemValidation {
         }
         let front = [NSApp.mainWindow].compactMap { $0 }.first { $0.windowController is DocumentWindowController }
             ?? TabCommands.frontDocumentWindow()
-        let document = (front?.windowController as? DocumentWindowController)?.document as? TextDocument
-        return document?.isLargeFile != true
+        let controller = front?.windowController as? DocumentWindowController
+        let document = controller?.document as? TextDocument
+        return document?.isLargeFile != true && controller?.hasMultiplePages != true
     }
 }

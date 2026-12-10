@@ -186,14 +186,38 @@ final class MainMenuTests: XCTestCase {
             "Move To\u{2026}||moveDocument:",
             "Save All||saveAllDocuments:",
             "Revert to Saved||revertDocumentToSaved:",
-            // M7 (user decision U1): both write a PDF; Print… has its own
-            // action, never printDocument:. Edit.nib order, without Show
-            // Properties and Page Setup… and their separators.
+            // M7 (user decision U1): no real printing. Export as PDF… carries
+            // Cmd+P (m2 menu cleanup); there is no Print… item. Show
+            // Properties and Page Setup… are left out (Edit.nib).
             "----",
-            "Export as PDF\u{2026}||saveDocumentToPDF:",
-            "----",
-            "Print\u{2026}|Cmd+p|printToPDF:",
+            "Export as PDF\u{2026}|Cmd+p|saveDocumentToPDF:",
         ])
+    }
+
+    /// The hand-built Revert item is gone: AppKit's own "Revert To" is the
+    /// one item (autosavesInPlace). The live menu bar has exactly one.
+    func testRealFileMenuHasOneRevert() throws {
+        // AppKit adds its "Revert To" only while a document is in front, so
+        // open one first (with none, the menu has no Revert item at all).
+        let document = TextDocument()
+        document.makeWindowControllers()
+        defer { document.close() }
+        let window = try XCTUnwrap(document.windowControllers.first?.window)
+        window.makeKeyAndOrderFront(nil)
+        let file = try menu("File", in: try XCTUnwrap(NSApp.mainMenu))
+        file.update()
+        let titles = file.items.map(\.title)
+        XCTAssertEqual(titles.filter { $0.hasPrefix("Revert") }.count, 1, "File menu: \(titles)")
+    }
+
+    /// Help has QuickEdit Help, which opens the project page. The test does
+    /// not open a browser: it checks the item and the address only.
+    func testHelpMenuOpensTheProjectPage() throws {
+        let help = try menu("Help", in: MainMenu.build())
+        let item = try XCTUnwrap(help.item(withTitle: "QuickEdit Help"), "Help menu: \(help.items.map(\.title))")
+        XCTAssertTrue(item.target === HelpCommand.shared)
+        XCTAssertEqual(item.action, #selector(HelpCommand.openHelp(_:)))
+        XCTAssertEqual(HelpCommand.helpURL.absoluteString, "https://yili.dev/projects/quickedit/")
     }
 
     // MARK: No printing (user decision, 2026-10-24)
