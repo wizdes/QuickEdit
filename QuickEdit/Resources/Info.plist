@@ -38,7 +38,7 @@
 	<array>
 		<dict>
 			<key>CFBundleTypeName</key>
-			<string>public.plain-text</string>
+			<string>Plain Text Document</string>
 			<key>LSItemContentTypes</key>
 			<array>
 				<string>public.plain-text</string>
@@ -46,13 +46,13 @@
 			<key>CFBundleTypeRole</key>
 			<string>Editor</string>
 			<key>LSHandlerRank</key>
-			<string>Default</string>
+			<string>Alternate</string>
 			<key>NSDocumentClass</key>
 			<string>$(PRODUCT_MODULE_NAME).TextDocument</string>
 		</dict>
 		<dict>
 			<key>CFBundleTypeName</key>
-			<string>public.text</string>
+			<string>Text Document</string>
 			<key>LSItemContentTypes</key>
 			<array>
 				<string>public.text</string>

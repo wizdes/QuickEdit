@@ -47,6 +47,9 @@ make_bin selector '_setMenuName:'
 make_bin hook '-QETestExposeSelection'
 make_bin textedit 'TextEdit'
 make_bin appkitname 'NSControlTextEditingDelegate'
+make_bin launchswitch '-QEOpenPath'
+make_bin launchlog 'QUICKEDIT_LAUNCH_LOG'
+make_bin fastpadlog 'FASTPAD_LAUNCH_LOG'
 
 # Fake codesign: with QE_FAKE_AUTHORITY set, `codesign -dvv` reports a store
 # signature; everything else goes to the real codesign.
@@ -172,6 +175,14 @@ expect_pass store-signed-complete
 # 4. No private selector strings in the executable.
 reset_fixture; BIN_SRC="$WORK/selector-bin"
 expect_fail private-selector "private selector"
+
+# 4b. No test-only launch switches or launch-log variables in the store binary.
+reset_fixture; BIN_SRC="$WORK/launchswitch-bin"
+expect_fail launch-switch "-QEOpenPath"
+reset_fixture; BIN_SRC="$WORK/launchlog-bin"
+expect_fail launch-log-variable "QUICKEDIT_LAUNCH_LOG"
+reset_fixture; BIN_SRC="$WORK/fastpadlog-bin"
+expect_fail fastpad-log-variable "FASTPAD_LAUNCH_LOG"
 
 # 5. No test hook strings (TestHooks is DEBUG-only, so any QETest string fails).
 reset_fixture; BIN_SRC="$WORK/hook-bin"

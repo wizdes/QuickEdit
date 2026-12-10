@@ -14,6 +14,14 @@ PRIVATE_SELECTORS=(
     "_setMenuName:"
     "_requestSmartNameSuggestionsForURL:"
 )
+# Test-only launch switches and launch-log variables. The store build compiles
+# them out (#if !APPSTORE), so a binary containing any of these strings fails.
+# Add to this list; do not remove from it.
+TEST_LAUNCH_STRINGS=(
+    "-QEOpenPath"
+    "QUICKEDIT_LAUNCH_LOG"
+    "FASTPAD_LAUNCH_LOG"
+)
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 TEST_HOOKS_SOURCE="$ROOT/QuickEdit/App/TestHooks.swift"
 
@@ -105,6 +113,15 @@ else
         pass "no private selector strings in the executable"
     else
         fail "private selector strings in the executable: ${found[*]}"
+    fi
+    launch_found=()
+    for string in "${TEST_LAUNCH_STRINGS[@]}"; do
+        grep -a -q -F -- "$string" "$binary" && launch_found+=("$string")
+    done
+    if [ "${#launch_found[@]}" -eq 0 ]; then
+        pass "no test-only launch switches or log variables in the executable"
+    else
+        fail "test-only launch strings in the executable: ${launch_found[*]}"
     fi
     hooks="$(grep -a -o 'QETest[A-Za-z0-9]*' "$binary" | sort -u | tr '\n' ' ')"
     if [ -z "$hooks" ]; then
