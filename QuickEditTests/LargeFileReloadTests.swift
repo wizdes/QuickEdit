@@ -229,8 +229,9 @@ final class LargeFileReloadTests: XCTestCase {
         let url = try write(lines, name: "noclone.txt")
         let (document, controller) = try open(url)
         XCTAssertTrue(document.isTooLargeToEdit)
-        let title = controller.window?.title ?? ""
-        XCTAssertEqual(title, "noclone.txt \u{2014} " + DocumentWindowController.readOnlyTitleNote(byteCount: lines.count)
+        // 1.3.0: the note is the subtitle; the title is the file name.
+        XCTAssertEqual(controller.window?.title, "noclone.txt")
+        XCTAssertEqual(controller.window?.subtitle, DocumentWindowController.readOnlyTitleNote(byteCount: lines.count)
                        + "; Save As unavailable on this disk")
         XCTAssertFalse(enabled(document, #selector(NSDocument.saveAs(_:))), "Save As is on")
         XCTAssertFalse(enabled(document, #selector(NSDocument.saveTo(_:))), "Save To is on")

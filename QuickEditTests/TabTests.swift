@@ -374,10 +374,11 @@ final class TabTests: XCTestCase {
         XCTAssertEqual(first.tabGroup?.windows.count, 2)
         XCTAssertTrue(first.tabGroup === largeWindow.tabGroup)
 
-        let expected = "big.txt \u{2014} " + DocumentWindowController.largeFileTitleNote
-        XCTAssertEqual(largeWindow.title, expected)
-        XCTAssertEqual(largeWindow.tab.title, expected, "the tab shows the note too")
-        XCTAssertTrue(largeWindow.tab.title.contains(DocumentWindowController.largeFileTitleNote))
+        // 1.3.0: the note moved to the subtitle, so the tab shows the plain
+        // file name and is not cut short (App Store audit U8).
+        XCTAssertEqual(largeWindow.title, "big.txt")
+        XCTAssertEqual(largeWindow.subtitle, DocumentWindowController.largeFileTitleNote)
+        XCTAssertEqual(largeWindow.tab.title, "big.txt", "the tab shows the plain name")
     }
 
     // MARK: 4. Close Tab

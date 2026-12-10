@@ -231,7 +231,8 @@ final class LargeFileTests: XCTestCase {
         XCTAssertFalse(controller.textView.isEditable)
         XCTAssertTrue(controller.textView.isSelectable)
         let note = DocumentWindowController.readOnlyTitleNote(byteCount: lines.count)
-        XCTAssertEqual(controller.window?.title, "big.txt \u{2014} " + note)
+        XCTAssertEqual(controller.window?.title, "big.txt")
+        XCTAssertEqual(controller.window?.subtitle, note, "1.3.0: the note is the subtitle")
         XCTAssertTrue(note.contains("Read only"), note)
         XCTAssertTrue(note.contains("too large to edit"), note)
         XCTAssertTrue(note.contains(ByteCountFormatter.string(fromByteCount: Int64(lines.count), countStyle: .file)), note)
@@ -249,7 +250,7 @@ final class LargeFileTests: XCTestCase {
         let (document, controller) = try open(try write(lines, name: "limit.txt"))
         XCTAssertFalse(document.isTooLargeToEdit)
         XCTAssertTrue(controller.textView.isEditable)
-        XCTAssertFalse(controller.window?.title.contains("Read only") ?? true)
+        XCTAssertFalse(controller.window?.subtitle.contains("Read only") ?? true)
     }
 
     func testTypingChangesNothing() throws {

@@ -136,8 +136,8 @@ final class M8ReviewFixTests: XCTestCase {
         try replaceOnDisk(document, with: largeText, by: change)
         XCTAssertTrue(document.isLargeFile, "\(change) did not record the new size")
         XCTAssertEqual(checks(controller.textView), allOff, "\(change): checks still on for a large file")
-        XCTAssertEqual(controller.window?.title,
-                       "grows-\(change).txt \u{2014} " + DocumentWindowController.largeFileTitleNote)
+        XCTAssertEqual(controller.window?.title, "grows-\(change).txt")
+        XCTAssertEqual(controller.window?.subtitle, DocumentWindowController.largeFileTitleNote, "1.3.0: the note is the subtitle")
         // Wrap to Page keeps them off.
         document.togglePageBreaks(nil)
         XCTAssertEqual(checks(controller.textView), allOff)

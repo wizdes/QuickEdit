@@ -60,8 +60,9 @@ final class OpenPathTests: XCTestCase {
         let (document, controller) = try open(Data(String(repeating: "large file line\n", count: 100).utf8), name: "big.txt")
         XCTAssertTrue(document.isLargeFile)
         XCTAssertEqual(checks(controller.textView), [false, false, false, false, false, false, false])
-        let title = try XCTUnwrap(controller.window?.title)
-        XCTAssertEqual(title, "big.txt \u{2014} " + DocumentWindowController.largeFileTitleNote)
+        // 1.3.0: the note is the subtitle; the title is the file name.
+        XCTAssertEqual(controller.window?.title, "big.txt")
+        XCTAssertEqual(controller.window?.subtitle, DocumentWindowController.largeFileTitleNote)
         // Settings are not changed by it.
         XCTAssertTrue(Defaults.bool(.checkSpellingWhileTyping))
         // Wrap to Page and back keeps them off (the first view is made again).

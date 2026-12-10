@@ -378,7 +378,16 @@ final class HoverBoxAndOptionsTests: XCTestCase {
 
         box.performClick(nil)
         XCTAssertTrue(gutterShows(controller))
-        settings.restoreAllDefaults(nil)
+        // Restore All asks first since 1.3.0; answer Restore.
+        let originalConfirm = SettingsWindowController.confirmRestore
+        SettingsWindowController.confirmRestore = { _, _ in .alertFirstButtonReturn }
+        defer { SettingsWindowController.confirmRestore = originalConfirm }
+        let restored = expectation(description: "Restore All Defaults")
+        Task { @MainActor in
+            await settings.confirmRestoreAllDefaults()
+            restored.fulfill()
+        }
+        wait(for: [restored], timeout: 5)
         XCTAssertFalse(gutterShows(controller), "Restore All Defaults hides them again")
         XCTAssertEqual(box.state, .off)
     }
@@ -410,7 +419,16 @@ final class HoverBoxAndOptionsTests: XCTestCase {
         let later = try self.window("later")
         XCTAssertEqual(later.textView.writingToolsBehavior, .default, "new windows read it too")
 
-        settings.restoreAllDefaults(nil)
+        // Restore All asks first since 1.3.0; answer Restore.
+        let originalConfirm = SettingsWindowController.confirmRestore
+        SettingsWindowController.confirmRestore = { _, _ in .alertFirstButtonReturn }
+        defer { SettingsWindowController.confirmRestore = originalConfirm }
+        let restored = expectation(description: "Restore All Defaults")
+        Task { @MainActor in
+            await settings.confirmRestoreAllDefaults()
+            restored.fulfill()
+        }
+        wait(for: [restored], timeout: 5)
         XCTAssertEqual(controller.textView.writingToolsBehavior, .none)
         XCTAssertEqual(controller.textView.inlinePredictionType, .no)
         XCTAssertEqual(box.state, .off)
