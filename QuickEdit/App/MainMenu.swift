@@ -69,24 +69,8 @@ enum MainMenu {
         newTab.target = NewTabCommand.shared
         menu.addItem(newTab)
         menu.addItem(item(id: "file.open", "Open\u{2026}", #selector(NSDocumentController.openDocument(_:)), "o"))
-        let recent = NSMenu(title: "Open Recent")
-        // AppKit rebuilds this menu and replaces Clear Menu with its own
-        // item, so it is not one of the commands whose shortcut can change.
-        let clear = NSMenuItem(title: "Clear Menu", action: #selector(NSDocumentController.clearRecentDocuments(_:)),
-                               keyEquivalent: "")
-        recent.addItem(clear)
-        // Edit.nib names this menu "_NSRecentDocumentsMenu". Set in code, the
-        // name works without the leading underscore (with it, measured
-        // 2026-10-24, AppKit still adds its own). Without
-        // the name AppKit does not recognise the menu and adds a second Open
-        // Recent above it (first UI test run, 2026-10-24).
-        let setMenuName = NSSelectorFromString("_setMenuName:")
-        if recent.responds(to: setMenuName) {
-            recent.perform(setMenuName, with: "NSRecentDocumentsMenu")
-        } else {
-            FileHandle.standardError.write(Data("QuickEdit: NSMenu has no _setMenuName:; File > Open Recent will appear twice\n".utf8))
-        }
-        menu.addItem(submenuItem(recent))
+        // Open Recent (and its Clear Menu item) is not built here: AppKit
+        // adds it after Open… by itself, with no private name (guideline 2.5.1).
         menu.addItem(.separator())
         // The title is "Close Tab" while the window has two or more tabs
         // (ShareMenuValidator.menuNeedsUpdate).

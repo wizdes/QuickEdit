@@ -40,8 +40,9 @@ final class MainMenuTests: XCTestCase {
         let file = try menu("File", in: bar)
         check(file, "New", "newDocument:", "n")
         check(file, "Open\u{2026}", "openDocument:", "o")
-        XCTAssertEqual(file.item(withTitle: "Open Recent")?.submenu?.items.last?.action,
-                       #selector(NSDocumentController.clearRecentDocuments(_:)))
+        // AppKit adds Open Recent after Open… when the menu bar is shown; the
+        // built menu has none (testRealFileMenuHasOneOpenRecent).
+        XCTAssertNil(file.item(withTitle: "Open Recent"), "MainMenu.build made its own Open Recent")
         check(file, "Close", "performClose:", "w")
         check(file, "Save", "saveDocument:", "s")
         check(file, "Duplicate", "duplicateDocument:", "s", [.command, .shift])
@@ -176,7 +177,6 @@ final class MainMenuTests: XCTestCase {
             "New|Cmd+n|newDocument:",
             "New Tab|Cmd+t|newWindowForTab:",  // M11
             "Open\u{2026}|Cmd+o|openDocument:",
-            "Open Recent||submenu",
             "----",
             "Close|Cmd+w|performClose:",
             "Save|Cmd+s|saveDocument:",
@@ -320,6 +320,24 @@ final class MainMenuTests: XCTestCase {
         file.update()
         let titles = file.items.map(\.title)
         XCTAssertEqual(titles.filter { $0 == "Open Recent" }.count, 1, "File menu: \(titles)")
+        let open = try XCTUnwrap(titles.firstIndex(of: "Open\u{2026}"), "File menu: \(titles)")
+        XCTAssertEqual(titles.firstIndex(of: "Open Recent"), open + 1, "File menu: \(titles)")
+    }
+
+    /// QuickEdit builds no Open Recent menu of its own (it used the private
+    /// `_setMenuName:` to make AppKit recognise one; App Review rejects
+    /// private API, guideline 2.5.1). The Open Recent in the app's menu is
+    /// AppKit's, with AppKit's delegate.
+    func testMainMenuUsesNoPrivateMenuName() throws {
+        XCTAssertNil(try menu("File", in: MainMenu.build()).item(withTitle: "Open Recent"),
+                     "MainMenu.build made its own Open Recent")
+        let file = try menu("File", in: try XCTUnwrap(NSApp.mainMenu))
+        file.update()
+        let recent = try XCTUnwrap(file.item(withTitle: "Open Recent")?.submenu, "no Open Recent in File")
+        let delegate = try XCTUnwrap(recent.delegate as? NSObject, "Open Recent has no AppKit delegate")
+        XCTAssertFalse(delegate is ShareMenuValidator, "Open Recent delegate: \(type(of: delegate))")
+        let update = NSSelectorFromString("updateMenu:withEvent:withFlags:")
+        XCTAssertTrue(delegate.responds(to: update), "AppKit's Open Recent delegate changed: \(type(of: delegate))")
     }
 
     /// AppKit fills Open Recent in the app's real menu bar.
