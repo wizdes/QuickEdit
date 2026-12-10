@@ -3,7 +3,6 @@
 One line each.
 
 - Flaky: `LayoutTests.testDarkModeKeepsTextReadable` failed once with "Timed out while synthesizing event" while typing 540 characters (full run 2026-10-24 12:18, 217 of 218); it passed 3 of 3 reruns. Type less text or find what stalls event delivery.
-- The real File menu shows both "Revert to Saved" and AppKit's own "Revert To".
 - UI tests write to the shared system find pasteboard, so the user's Find field text changes after a test run.
 - `PlainTextExtensionPanelDelegate` adds ".txt" only when the name has no extension; TextEdit says "no known extension", so `notes.v2` stays as typed.
 - The Open Recent fix calls the private `_setMenuName:`; if AppKit drops it, the app logs to stderr and `MainMenuTests.testRealFileMenuHasOneOpenRecent` fails.
@@ -29,3 +28,7 @@ One line each.
 - 2026-12-09: `GutterAndMapTests.testTextNumbersAndMapAreAllVisible` ("no numbers in the gutter", 1 vs >10) and `testDraggingTheBoxKeepsItUnderThePointer` (box top 332 vs 350) fail on v1.2.3 too, run with the screen locked and load ~70. Rerun with the screen unlocked; if they still fail, find what drawing they depend on.
 - 2026-12-09: a Shift+punctuation shortcut saved by 1.2.x (e.g. ";" with Shift) still loads and fires, but a new recording of the same keys is stored as ":" with Cmd, so the clash between them is missed. Migrate old saved values.
 - 2026-12-09: Settings dim colours (SettingsWindowController.swift about 704-722) ignore Increase Contrast; the gutter and map now use IncreaseContrast (LineNumberRulerView.swift).
+- 2026-12-09 (final review): the shortcut recorder's AZERTY clash check works only with an injected layout; `KeyLayout.system.spelling` is the identity, so on a real French keyboard a recorded Cmd+& is not matched against Tab 1's Cmd+1. Implement the system spelling (UCKeyTranslate) or check AppKit's matching on a real French input source.
+- 2026-12-09: `typeForContents` now reads the first 8 KB of an unknown-type file. Check on a real screen that Open Recent and window restoration of `Makefile` / `app.conf` still open (sandbox scope timing).
+- 2026-12-09: the minimum window size is not refreshed when the font changes in an open window (no font-change hook).
+- 2026-12-09: older BlankUntitledCloseTests (e.g. testUntitledWithTextStillAsks) call canClose and wait on a real sheet; a seam would make them safer.

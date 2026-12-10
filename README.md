@@ -19,19 +19,19 @@ The app and the DMG are signed with a Developer ID and notarized by Apple, so ma
 
 ## What it does
 
-- Opens and saves plain-text files (`.txt`, Markdown, JSON, source code and any other file macOS calls text). New files are saved as UTF-8.
+- Opens and saves plain-text files (`.txt`, Markdown, JSON, source code and any other file macOS calls text), and config files and dotfiles such as `.gitignore` and `Makefile`. New files are saved as UTF-8.
 - Reads and writes many text encodings, and lets you pick one in the Open and Save panels.
 - Find and Replace, Select Line (Cmd+L), spelling and grammar checks, and the Substitutions menu.
 - Wrap to Window and Wrap to Page, zoom, and a Settings window for new documents and for opening and saving.
-- Print (Cmd+P) and Export as PDF both save a PDF. QuickEdit never talks to a printer.
-- Opens very large files. A file over 512 MiB opens read-only: you can view it, search it and copy from it.
+- Export as PDF (Cmd+P) saves a PDF, with an optional header and footer. QuickEdit never talks to a printer.
+- Opens very large files. A UTF-8 file over 512 MiB opens read-only: you can view it, search it and copy from it.
 - Works with the Services menu, the Share menu, Writing Tools and Quick Look.
 
 ## What it does not do
 
 - No rich text: no fonts per word, no colors, no images, no tables. QuickEdit never writes RTF or Word files.
 - No AppleScript support, and no Services of its own (the Services menu that macOS adds still works).
-- No real printing; see the note on Print above.
+- No real printing; see the note on Export as PDF above.
 
 ## Tabs
 
@@ -47,7 +47,7 @@ New (Cmd+N) and opening a file follow the "Prefer tabs" setting in System Settin
 
 ## Keyboard shortcuts
 
-Every menu command can have its own shortcut. Open QuickEdit > Settings > Keyboard:
+Almost every menu command can have its own shortcut. Open QuickEdit > Settings > Keyboard:
 
 1. Click a command's shortcut and press the new keys.
 2. If another command or the system already uses those keys, a message under the table says so, and VoiceOver reads it.
