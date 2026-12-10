@@ -361,6 +361,34 @@ final class LargeFileReloadTests: XCTestCase {
         XCTAssertEqual(document.format.encoding, .macOSRoman)
     }
 
+    // MARK: R2F3: a second failed reload keeps the old modification date
+
+    /// The file becomes bytes its tag (UTF-8, set by the Open panel) cannot
+    /// hold. The first reload fails and keeps the old date. A second reload
+    /// of the same unreadable bytes must keep it too: the next save then asks
+    /// about the other app's version.
+    func testR2F3SecondFailedReloadKeepsTheOldDate() throws {
+        let old = Date(timeIntervalSinceNow: -3600)
+        let url = try write(lines, name: "r2f3.txt")
+        try FileManager.default.setAttributes([.modificationDate: old], ofItemAtPath: url.path)
+        DocumentController.setOpenPanelEncoding(.utf8, for: [url])
+        let (document, _) = try open(url)
+        let presenter = EncodingDocumentTests.FakePresenter()
+        document.alertPresenter = presenter
+        let before = try XCTUnwrap(document.fileModificationDate)
+
+        try Data([0x62, 0x61, 0xFF, 0x0A]).write(to: url) // "ba" then a byte UTF-8 cannot hold
+        try FileManager.default.setAttributes([.modificationDate: Date(timeIntervalSinceNow: 3600)],
+                                              ofItemAtPath: url.path)
+        reload(document)
+        XCTAssertEqual(presenter.reloadErrors.count, 1, "the first reload must fail and say so")
+        XCTAssertEqual(document.fileModificationDate, before, "the first failed reload keeps the old date")
+
+        reload(document) // the second event: the same unreadable bytes
+        XCTAssertEqual(document.fileModificationDate, before,
+                       "a second failed reload must keep the old date, or the next save overwrites the other app's file")
+    }
+
     // MARK: Row 33: a date-only change keeps undo in an editable large file
 
     func testRow33DateOnlyChangeKeepsTextAndUndo() throws {

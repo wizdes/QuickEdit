@@ -101,11 +101,12 @@ final class DocumentSafetyTests: XCTestCase {
     func testLossyAlertSaysWhatSavingDoes() {
         let alert = SheetAlertPresenter.lossyAlert()
         XCTAssertEqual(alert.informativeText,
-                       "Some characters in this file could not be read. Saving will replace them permanently.")
+                       "Saving may change bytes in this file that QuickEdit could not keep exactly.")
     }
 
     /// A file read with bytes that could not be decoded (lossy), saved to a
-    /// different file, is no longer the lossy file: the flag goes.
+    /// different file, is no longer the lossy file: the flag goes for Save As.
+    /// Save To keeps the document on the lossy file, so the flag stays (R2F5).
     func testSaveToANewURLClearsTheLossyFlag() async throws {
         for operation in [NSDocument.SaveOperationType.saveAsOperation, .saveToOperation] {
             let document = try lossyDocument()
@@ -115,8 +116,32 @@ final class DocumentSafetyTests: XCTestCase {
                 document.save(to: target, ofType: type, for: operation) { continuation.resume(returning: $0) }
             }
             XCTAssertNil(error)
-            XCTAssertFalse(document.loadedLossily, "after \(operation) to a new file the flag must be cleared")
+            if operation == .saveAsOperation {
+                XCTAssertFalse(document.loadedLossily, "after Save As to a new file the flag must be cleared")
+            } else {
+                XCTAssertTrue(document.loadedLossily, "after Save To the document still shows the lossy file: the flag stays")
+            }
         }
+    }
+
+    // MARK: R2F4: over the 512 MB limit only UTF-8 is accepted
+
+    /// Over the limit, a file decoded by a preferred or tagged non-UTF-8
+    /// encoding is refused; UTF-8 (preferred) is still accepted. The limit is
+    /// lowered so the test holds a few bytes.
+    func testR2F4OverTheLimitOnlyUTF8IsAccepted() throws {
+        PlainTextIO.nonUTF8Limit = 4
+        // Valid UTF-8 (so the old check let it through) that a Latin 1 or
+        // Windows Latin 1 decode would also accept: "cafÃ©" in its UTF-8 bytes.
+        let bytes: [UInt8] = Array("caf\u{E9}\n".utf8) // 6 bytes: 63 61 66 C3 A9 0A
+        XCTAssertThrowsError(try PlainTextIO.decodeInPlace(Data(bytes), preferred: .windowsCP1252),
+                             "a preferred Windows Latin 1 over the limit must be refused")
+        let tagged = try file("r2f4-tagged-\(UUID().uuidString).txt", bytes)
+        try PlainTextIO.writeAttribute(for: .isoLatin1, to: tagged)
+        XCTAssertThrowsError(try PlainTextIO.decodeInPlace(Data(bytes), url: tagged),
+                             "a Latin 1 tag over the limit must be refused")
+        XCTAssertNoThrow(try PlainTextIO.decodeInPlace(Data(bytes), preferred: .utf8),
+                         "UTF-8 over the limit is still accepted")
     }
 
     /// The lossy file as read: the bytes "a", an undefined CP1252 byte, "b".

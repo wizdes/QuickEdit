@@ -161,12 +161,18 @@ enum PlainTextIO {
     static func decodeInPlace(_ data: Data, url: URL? = nil, preferred: String.Encoding? = nil,
                               fallback: String.Encoding = String.defaultCStringEncoding) throws -> DecodedContent {
         // D7/X15: a large file that is not UTF-8 would be copied whole into a
-        // String; refuse it with a clear message instead.
-        if data.count > nonUTF8Limit, decodeInPlace(data, as: .utf8) == nil {
-            throw CocoaError(.fileReadUnknown, userInfo: [
-                NSLocalizedDescriptionKey: "This file is too large to open unless it is UTF-8 text.",
-                NSLocalizedRecoverySuggestionErrorKey: "QuickEdit opens files over 512 MB only when they are UTF-8.",
-            ])
+        // String; refuse it with a clear message instead. R2F4: the encoding
+        // actually used decides, so a preferred or tagged non-UTF-8 encoding
+        // is refused too (valid UTF-8 read as Latin 1 is not the UTF-8 case).
+        if data.count > nonUTF8Limit {
+            let usedEncoding = preferred ?? url.flatMap { encodingNamedByAttribute(of: $0) }
+            let otherEncoding = usedEncoding.map { $0 != .utf8 } ?? false
+            if otherEncoding || decodeInPlace(data, as: .utf8) == nil {
+                throw CocoaError(.fileReadUnknown, userInfo: [
+                    NSLocalizedDescriptionKey: "This file is too large to open unless it is UTF-8 text.",
+                    NSLocalizedRecoverySuggestionErrorKey: "QuickEdit opens files over 512 MB only when they are UTF-8.",
+                ])
+            }
         }
         if let preferred {
             guard let decoded = decodeInPlace(data, as: preferred) else { throw Error.inapplicableEncoding(preferred) }
