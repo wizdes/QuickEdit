@@ -166,16 +166,22 @@ final class LinePanelController: NSWindowController, NSWindowRestoration {
         guard let spec = LineSpec.parse(description) else {
             throw lineError(.invalidLineSpecification, description)
         }
-        guard let range = spec.range(in: textView.string as NSString, selection: textView.selectedRange()) else {
-            throw lineError(.outOfRangeLineSpecification, description)
+        let text = textView.string as NSString
+        guard let range = spec.range(in: text, selection: textView.selectedRange()) else {
+            // A number past the end says how many lines there are. "0" and
+            // relative entries keep TextEdit's message.
+            let count = spec.relative == 0 && spec.from > 0 ? LineSpec.lineCount(in: text) : nil
+            throw lineError(.outOfRangeLineSpecification, description, lineCount: count)
         }
         textView.setSelectedRange(range)
         textView.scrollRangeToVisible(range)
     }
 
-    static func lineError(_ code: ErrorCode, _ description: String) -> NSError {
-        NSError(domain: errorDomain, code: code.rawValue, userInfo: [
-            NSLocalizedDescriptionKey: "Invalid line specification \u{201C}\(truncated(description, 100))\u{201D}.",
+    static func lineError(_ code: ErrorCode, _ description: String, lineCount: Int? = nil) -> NSError {
+        let message = lineCount.map { "This document has \($0) \($0 == 1 ? "line" : "lines")." }
+            ?? "Invalid line specification \u{201C}\(truncated(description, 100))\u{201D}."
+        return NSError(domain: errorDomain, code: code.rawValue, userInfo: [
+            NSLocalizedDescriptionKey: message,
             NSLocalizedRecoverySuggestionErrorKey: "Enter a line number or a range of line numbers to select.",
         ])
     }
@@ -241,9 +247,44 @@ struct LineSpec: Equatable, Sendable {
         }
         // Forwards. An absolute entry counts from line 1, a relative one from 0.
         let skip = max(0, relative == 0 ? from - 1 : from)
-        guard let begin = LineScanner.skipLines(skip, from: start, in: string),
-              let end = LineScanner.skipLines(lineCount, from: begin, in: string) else { return nil }
+        guard let begin = LineScanner.skipLines(skip, from: start, in: string) else { return nil }
+        // The empty last line after a trailing line end is a line the gutter
+        // numbers. Its start is the end of the text, which skipLines cannot
+        // step to, so a span that ends there stops at the end of the text.
+        let end: Int
+        if let reached = LineScanner.skipLines(lineCount, from: begin, in: string) {
+            end = reached
+        } else if let before = LineScanner.skipLines(lineCount - 1, from: begin, in: string),
+                  before == string.length, LineSpec.isLineStart(before, in: string) {
+            end = before
+        } else {
+            return nil
+        }
         return NSRange(location: begin, length: end - begin)
+    }
+
+    /// True when `location` starts a line: 0, or just after a line end. The
+    /// end of a text with no line end after its last line is not one.
+    static func isLineStart(_ location: Int, in string: NSString) -> Bool {
+        if location == 0 { return true }
+        var end = 0
+        var contentsEnd = 0
+        string.getLineStart(nil, end: &end, contentsEnd: &contentsEnd, for: NSRange(location: location - 1, length: 0))
+        return end > contentsEnd && end == location
+    }
+
+    /// The number of lines the gutter shows (LineIndex): one more than the line ends.
+    static func lineCount(in string: NSString) -> Int {
+        var ends = 0
+        var location = 0
+        while location < string.length {
+            var end = 0
+            var contentsEnd = 0
+            string.getLineStart(nil, end: &end, contentsEnd: &contentsEnd, for: NSRange(location: location, length: 0))
+            if end > contentsEnd { ends += 1 }
+            location = end
+        }
+        return ends + 1
     }
 }
 

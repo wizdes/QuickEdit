@@ -66,16 +66,39 @@ final class LinePanelTests: XCTestCase {
     func testLastLineWithAndWithoutTrailingNewline() {
         XCTAssertEqual(range("2", "a\nb"), NSRange(location: 2, length: 1))
         XCTAssertEqual(range("2", "a\nb\n"), NSRange(location: 2, length: 2))
-        // TextEdit has no line 3 in "a\nb\n": nothing follows the last line end.
-        XCTAssertNil(range("3", "a\nb\n"))
+        // "a\nb\n" has an empty line 3 after its last line end, which the gutter numbers.
+        XCTAssertEqual(range("3", "a\nb\n"), NSRange(location: 4, length: 0))
+        XCTAssertNil(range("4", "a\nb\n"))
         XCTAssertEqual(range("1", "only"), NSRange(location: 0, length: 4))
+    }
+
+    /// The gutter numbers an empty last line after a trailing line end; Select Line selects it.
+    func testEmptyLastLineIsSelectable() {
+        XCTAssertEqual(range("2", "a\n"), NSRange(location: 2, length: 0))
+        XCTAssertEqual(range("2", "a\r\n"), NSRange(location: 3, length: 0))
+        XCTAssertEqual(range("3", "a\nb\n"), NSRange(location: 4, length: 0))
+        XCTAssertEqual(range("1", ""), NSRange(location: 0, length: 0))
+        XCTAssertNil(range("3", "a\n"), "a\n has two lines")
+        XCTAssertNil(range("3", "a\nb"), "a\nb has two lines")
+    }
+
+    /// A number past the end says how many lines the document has (the gutter's count).
+    func testOutOfRangeMessageGivesTheLineCount() {
+        for (text, entry, count) in [("a\nb", "3", 2), ("a\n", "3", 2), ("a\nb\n", "9", 3), ("", "2", 1), ("a\nb", "2-9", 2)] {
+            let textView = makeTextView(text)
+            XCTAssertThrowsError(try LinePanelController.selectLines(entry, in: textView), entry) { error in
+                let error = error as NSError
+                XCTAssertEqual(error.code, 201, entry)
+                XCTAssertEqual(error.localizedDescription, "This document has \(count) line\(count == 1 ? "" : "s").", entry)
+            }
+        }
     }
 
     func testOutOfRange() {
         XCTAssertNil(range("0", "a\nb"))
         XCTAssertNil(range("3", "a\nb"))
         XCTAssertNil(range("2-9", "a\nb"))
-        XCTAssertNil(range("1", ""))
+        XCTAssertNil(range("2", ""), "the empty text has one line")
         XCTAssertNil(range("9223372036854775807", "a\nb"))
         XCTAssertNil(range("-1", "a\nb"), "no line before the first")
     }
@@ -89,7 +112,9 @@ final class LinePanelTests: XCTestCase {
         XCTAssertEqual(range("-1", text, selection: line3), NSRange(location: 3, length: 3))
         XCTAssertEqual(range("-1-2", text, selection: line3), NSRange(location: 0, length: 6))
         XCTAssertNil(range("-3", text, selection: line3))
-        XCTAssertNil(range("+3", text, selection: line3))
+        // Line 6 is the empty last line after the trailing line end, which the gutter numbers.
+        XCTAssertEqual(range("+3", text, selection: line3), NSRange(location: 15, length: 0))
+        XCTAssertNil(range("+4", text, selection: line3))
         // "+" counts from the end of a selection that spans lines 2 to 3.
         XCTAssertEqual(range("+1", text, selection: NSRange(location: 3, length: 6)), NSRange(location: 9, length: 3))
     }
@@ -157,7 +182,9 @@ final class LinePanelTests: XCTestCase {
         XCTAssertEqual(range("1-2", texts[0]), NSRange(location: 0, length: chunk + 3))
         XCTAssertEqual(range("2", texts[1]), NSRange(location: chunk, length: 2))
         XCTAssertEqual(range("1", texts[2]), NSRange(location: 0, length: chunk))
-        XCTAssertNil(range("2", texts[2]))
+        // "xxx...\r" ends with a CR: line 2 is the empty last line, at the end of the text.
+        XCTAssertEqual(range("2", texts[2]), NSRange(location: chunk, length: 0))
+        XCTAssertNil(range("3", texts[2]))
     }
 
     /// M4 review row 4: the reverse scan matches TextEdit's loop where a
@@ -246,9 +273,15 @@ final class LinePanelTests: XCTestCase {
         }
         var end = location
         count = spec.from
+        var emptyLastLineUsed = false
         while count <= spec.to {
-            if end == length { return nil }
-            end = NSMaxRange(string.lineRange(for: NSRange(location: end, length: 0)))
+            if end == length {
+                // A step at the end fails, except for the one empty last line after a trailing line end.
+                if emptyLastLineUsed || !LineSpec.isLineStart(length, in: string) { return nil }
+                emptyLastLineUsed = true
+            } else {
+                end = NSMaxRange(string.lineRange(for: NSRange(location: end, length: 0)))
+            }
             count += 1
         }
         return NSRange(location: location, length: end - location)
@@ -340,7 +373,8 @@ final class LinePanelTests: XCTestCase {
     func testErrorsUseTextEditMessages() {
         let textView = makeTextView("one\ntwo")
         textView.setSelectedRange(NSRange(location: 1, length: 0))
-        for (entry, code) in [("abc", 200), ("9", 201), ("0", 201)] {
+        // "9" is past the end and has its own message (testOutOfRangeMessageGivesTheLineCount).
+        for (entry, code) in [("abc", 200), ("0", 201)] {
             XCTAssertThrowsError(try LinePanelController.selectLines(entry, in: textView)) { error in
                 let error = error as NSError
                 XCTAssertEqual(error.domain, LinePanelController.errorDomain)
