@@ -1,0 +1,153 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Privacy Policy: QuickEdit</title>
+    <meta name="description" content="Privacy policy for QuickEdit, a plain-text editor for the Mac.">
+    <link rel="canonical" href="https://yili.dev/projects/quickedit/privacy/">
+    <link rel="icon" type="image/png" sizes="64x64" href="../favicon.png">
+    <meta name="color-scheme" content="light dark">
+    <style>
+        :root {
+            --bg: #f4f8fc; --ink: #14202e; --text: #36434f; --sub: #4f5f72; --accent: #19599a;
+        }
+
+        @media (prefers-color-scheme: dark) {
+            :root { --bg: #0e151d; --ink: #e8eef5; --text: #c4cfda; --sub: #a0aebd; --accent: #8cc0f2; }
+        }
+
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            background: var(--bg);
+            color: var(--text);
+            font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", sans-serif;
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            padding: 28px 24px 24px;
+            -webkit-font-smoothing: antialiased;
+        }
+
+        .wrap {
+            max-width: 640px;
+            width: 100%;
+            text-align: left;
+            font-size: 16px;
+            line-height: 1.65;
+            overflow-wrap: anywhere;
+        }
+
+        .back {
+            display: inline-block;
+            margin-bottom: 20px;
+            font-size: 14px;
+            color: var(--sub);
+            text-decoration: none;
+        }
+
+        .back:hover {
+            color: var(--accent);
+        }
+
+        h1 {
+            font-family: ui-rounded, "SF Pro Rounded", -apple-system, BlinkMacSystemFont, "Helvetica Neue", sans-serif;
+            font-size: 32px;
+            line-height: 1.2;
+            font-weight: 700;
+            color: var(--ink);
+            letter-spacing: -0.5px;
+            margin-bottom: 8px;
+        }
+
+        h2 {
+            font-family: ui-rounded, "SF Pro Rounded", -apple-system, BlinkMacSystemFont, "Helvetica Neue", sans-serif;
+            font-size: 22px;
+            font-weight: 700;
+            color: var(--ink);
+            margin: 28px 0 8px;
+        }
+
+        p {
+            margin-bottom: 12px;
+        }
+
+        ul {
+            margin: 0 0 12px;
+            padding-left: 22px;
+        }
+
+        li {
+            margin-bottom: 6px;
+        }
+
+        a {
+            color: var(--accent);
+            overflow-wrap: anywhere;
+        }
+
+        a:focus-visible {
+            outline: 2px solid var(--accent);
+            outline-offset: 3px;
+            border-radius: 3px;
+        }
+
+        .updated {
+            color: var(--sub);
+            font-size: 14px;
+        }
+
+        footer {
+            margin-top: auto;
+            padding-top: 24px;
+            text-align: center;
+            font-size: 14px;
+        }
+
+        footer a {
+            color: var(--sub);
+        }
+    </style>
+</head>
+<body>
+    <main class="wrap">
+        <a href="../" class="back">Back to QuickEdit</a>
+        <h1>Privacy Policy: QuickEdit</h1>
+        <p class="updated"><em>Last updated December 9, 2026</em></p>
+        <p>QuickEdit is a plain-text editor for the Mac. It has no account, no analytics, no ads, no tracking, no crash reporting and no third-party code. It makes no network connections at all, so nothing you type leaves your Mac, and I receive no data about you.</p>
+
+        <h2>What stays on your Mac</h2>
+        <p>QuickEdit runs in the App Sandbox. It reads and writes only the files you open or save yourself. Besides those files, it keeps these on your Mac only:</p>
+        <ul>
+            <li>your settings, such as font, window size and keyboard shortcuts,</li>
+            <li>autosaved copies of unsaved documents, used to bring them back after a quit or a crash, and</li>
+            <li>short-lived copies of very large files while they are open.</li>
+        </ul>
+        <p>They are all in <code>~/Library/Containers/dev.yili.QuickEdit/</code>.</p>
+
+        <h2>How to delete it</h2>
+        <p>Drag QuickEdit to the Trash, then delete the folder named above. Your own text files stay wherever you saved them.</p>
+
+        <h2>What leaves your Mac</h2>
+        <p>Nothing, unless you choose to share, export or copy a document yourself. Then the text goes only where you send it. Help &gt; QuickEdit Help and Help &gt; Privacy Policy open pages on this website in your browser.</p>
+
+        <h2>Children</h2>
+        <p>The app does not knowingly collect anything from anyone, because it collects nothing.</p>
+
+        <h2>Changes</h2>
+        <p>If this policy changes, this page will show the new date at the top.</p>
+
+        <h2>Contact</h2>
+        <p>Questions? Open an issue on <a href="https://github.com/wizdes/QuickEdit/issues">GitHub</a>.</p>
+    </main>
+    <footer>
+        <a href="../">Back to QuickEdit</a>
+    </footer>
+</body>
+</html>

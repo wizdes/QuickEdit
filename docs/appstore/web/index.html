@@ -1,0 +1,196 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>QuickEdit: a plain-text editor for Mac</title>
+<meta name="description" content="QuickEdit is a free plain-text editor for Mac. It opens and saves text files, and it never uses the network.">
+<link rel="canonical" href="https://yili.dev/projects/quickedit/">
+<link rel="icon" type="image/png" sizes="64x64" href="favicon.png?v=1.3.0">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="yili.dev">
+<meta property="og:title" content="QuickEdit: a plain-text editor for Mac">
+<meta property="og:description" content="A free plain-text editor for Apple silicon Macs. It reads and writes only the files you open, and it never uses the network.">
+<meta property="og:url" content="https://yili.dev/projects/quickedit/">
+<meta property="og:image" content="https://yili.dev/projects/quickedit/quickedit-512.png?v=1.3.0">
+<meta property="og:image:width" content="512">
+<meta property="og:image:height" content="512">
+<meta property="og:image:alt" content="The QuickEdit icon with a blue text caret">
+<meta name="twitter:card" content="summary">
+<meta name="twitter:title" content="QuickEdit: a plain-text editor for Mac">
+<meta name="twitter:description" content="A free plain-text editor for Apple silicon Macs. It reads and writes only the files you open, and it never uses the network.">
+<meta name="twitter:image" content="https://yili.dev/projects/quickedit/quickedit-512.png?v=1.3.0">
+<meta name="color-scheme" content="light dark">
+<style>
+  :root {
+    --bg: #f6f8fb; --ink: #1b2430; --sub: #566273; --rule: #d5dde8; --tint: #e8eef6;
+    --accent: #1f5fa8; --accent-ink: #ffffff; --shadow: 0 1px 2px rgba(20,40,70,.08), 0 14px 34px rgba(20,40,70,.12);
+    --serif: ui-serif, "New York", Georgia, serif;
+    --mono: ui-monospace, Menlo, monospace;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #12161c; --ink: #e6ebf2; --sub: #9aa6b6; --rule: #2a323d; --tint: #1b222b;
+      --accent: #84b4ec; --accent-ink: #0e1620; --shadow: 0 1px 2px rgba(0,0,0,.4), 0 14px 34px rgba(0,0,0,.45);
+    }
+  }
+  * { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 19px/1.65 var(--serif); overflow-x: hidden; }
+  a { color: var(--accent); }
+  .col { max-width: 680px; margin: 0 auto; padding: 0 20px; }
+  .meta { font: 13px/1.5 var(--mono); color: var(--sub); }
+  .mast { display: flex; justify-content: space-between; gap: 16px; padding: 26px 0 0; text-transform: uppercase; letter-spacing: .1em; }
+  .mast a { color: var(--sub); text-decoration: none; }
+  .mast a:hover { color: var(--ink); }
+
+  .hero { display: flex; align-items: center; gap: 22px; margin: 56px 0 14px; }
+  .hero img { width: 104px; height: 104px; flex: none; margin: -8px; }
+  h1 { font-weight: 600; font-size: clamp(38px, 7.4vw, 62px); line-height: 1.04; letter-spacing: -0.02em; margin: 0; }
+  .dek { font-size: 23px; line-height: 1.42; color: var(--sub); margin: 18px 0 30px; }
+
+  .get { display: grid; grid-template-columns: auto 1fr; gap: 14px 28px; align-items: center; padding: 22px 0; border-top: 1px solid var(--rule); border-bottom: 1px solid var(--rule); }
+  .btn { display: inline-flex; flex-direction: column; align-items: center; gap: 4px; background: var(--accent); color: var(--accent-ink); text-decoration: none; padding: 16px 30px 14px; border-radius: 12px; box-shadow: var(--shadow); }
+  .btn b { font: 600 22px/1.15 var(--serif); }
+  .btn span { font: 13px/1.3 var(--mono); opacity: .85; }
+  .btn:hover { filter: brightness(1.08); }
+  .btn:focus-visible { outline: 3px solid var(--ink); outline-offset: 4px; }
+  .facts { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+  .facts li::before { content: "✓ "; color: var(--accent); }
+
+  p { margin: 0 0 18px; }
+  code, kbd { font: .84em/1 var(--mono); background: var(--tint); padding: 2px 6px; border-radius: 4px; overflow-wrap: anywhere; }
+  h2 { font-weight: 600; font-size: 30px; line-height: 1.2; margin: 60px 0 14px; }
+
+  .shots { margin: 40px auto 0; max-width: 760px; padding: 0 20px; display: grid; gap: 36px; }
+  .shots figure { margin: 0; text-align: center; }
+  .shots img { display: block; width: 100%; height: auto; margin: 0 auto; }
+  .shots .small img { max-width: 364px; }
+  .shots figcaption { margin-top: 10px; }
+
+  .pull { font-size: 30px; line-height: 1.25; margin: 56px 0 22px; padding-left: 20px; border-left: 3px solid var(--accent); }
+
+  ul.list { margin: 0 0 18px; padding-left: 22px; }
+  ul.list li { margin: 0 0 8px; }
+
+  details { border-bottom: 1px solid var(--rule); padding: 14px 0; }
+  details:first-of-type { border-top: 1px solid var(--rule); }
+  summary { cursor: pointer; font-weight: 600; list-style-position: inside; }
+  summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; }
+  details p { margin: 10px 0 4px; }
+
+  footer { margin: 64px 0 44px; padding-top: 16px; border-top: 1px solid var(--rule); }
+  footer a { color: inherit; }
+
+  @media (max-width: 640px) {
+    body { font-size: 17px; }
+    .hero { margin-top: 40px; gap: 14px; }
+    .hero img { width: 76px; height: 76px; margin: -6px; }
+    .dek { font-size: 20px; }
+    .get { grid-template-columns: 1fr; }
+    .btn { width: 100%; }
+    .btn span { font-size: 12px; }
+    .pull { font-size: 24px; }
+    h2 { font-size: 26px; }
+    .shots { gap: 28px; }
+  }
+</style>
+</head>
+<body>
+<div class="col">
+  <header class="mast meta"><span>QuickEdit for Mac</span><a href="https://yili.dev/">yili.dev</a></header>
+
+  <div class="hero">
+    <img src="quickedit-256.png?v=1.3.0" width="104" height="104" alt="">
+    <h1>Plain text, nothing else.</h1>
+  </div>
+  <p class="dek">QuickEdit is a free text editor for your Mac that opens a file, lets you write, and saves it as plain text.</p>
+
+  <div class="get">
+    <a class="btn" href="https://github.com/wizdes/QuickEdit/releases/latest">
+      <b>Download QuickEdit</b>
+      <span>.dmg · 2.2 MB · macOS 27 or later · Apple silicon</span>
+    </a>
+    <ul class="facts meta">
+      <li>Free</li>
+      <li>Version 1.3.0</li>
+      <li>Notarized by Apple</li>
+    </ul>
+  </div>
+  <p class="meta" style="margin-top:14px">To install, open the DMG and drag QuickEdit to Applications.</p>
+</div>
+
+<div class="shots">
+  <figure>
+    <a href="images/window-light.png"><picture><source srcset="images/window-dark.png" media="(prefers-color-scheme: dark)"><img src="images/window-light.png" width="640" height="412" alt="A QuickEdit window with a file called Notes.txt that holds a grocery list and notes about a garden"></picture></a>
+    <figcaption class="meta">A plain text file, open in QuickEdit.</figcaption>
+  </figure>
+</div>
+
+<div class="col">
+  <h2>What it does</h2>
+  <ul class="list">
+    <li>Opens and saves plain-text files: <code>.txt</code>, Markdown, JSON, source code, and any file macOS calls text. Config files and dotfiles such as <code>.gitignore</code> and <code>Makefile</code> save in place.</li>
+    <li>Saves new files as UTF-8. It also reads and writes many other text encodings, and you can pick one in the Open and Save panels.</li>
+    <li>Find and Replace, Select Line (<kbd>⌘L</kbd>), spelling and grammar checks, and Substitutions.</li>
+    <li>Wrap to Window or Wrap to Page, and zoom (<kbd>⌘=</kbd> in, <kbd>⌘-</kbd> out, <kbd>⌘.</kbd> back to 100%).</li>
+    <li>A small map of the whole document on the right, which you can click or drag to scroll. Line numbers down the left side, off until you turn them on in Settings or the View menu.</li>
+    <li>Close an empty Untitled window and it just closes, with no question about saving.</li>
+    <li>Export as PDF (<kbd>⌘P</kbd>) saves a PDF, with an optional header and footer.</li>
+    <li>Opens very large files. A UTF-8 file over 512 MiB opens read-only, so you can view it, search it and copy from it.</li>
+    <li>Works with the Services menu, the Share menu and Quick Look. Writing Tools and predictive text stay out of the way unless you turn them on in Settings.</li>
+  </ul>
+
+  <h2>Tabs</h2>
+  <p>A window can hold several documents as tabs. File &gt; New Tab (<kbd>⌘T</kbd>) opens a new document in a tab, and Close Tab (<kbd>⌘W</kbd>) closes only the tab you are in. <kbd>⌃Tab</kbd> and <kbd>⌃⇧Tab</kbd> move to the next and previous tab, <kbd>⌘1</kbd> to <kbd>⌘9</kbd> jump to a tab, and <kbd>⌘0</kbd> jumps to the last one. The tab bar shows when a window has two or more tabs and hides again at one.</p>
+
+  <h2>Your own shortcuts</h2>
+  <p>Almost every menu command can have its own keyboard shortcut. Set them in QuickEdit &gt; Settings &gt; Keyboard. If another command or the system already uses a key, QuickEdit refuses it and tells you why. You can reset one row, or use Restore Keyboard Defaults to reset them all.</p>
+
+  <p class="pull">It never uses the network.</p>
+  <p>QuickEdit runs in the App Sandbox. It reads and writes only the files you open or save. That means files you pick in its panels, open from Finder or the Dock, or choose from Open Recent. It cannot reach other files, and it cannot reach the network.</p>
+  <p>There are no analytics and no crash reports. The app and the DMG are signed with a Developer ID and notarized by Apple.</p>
+
+  <h2>What it does not do</h2>
+  <ul class="list">
+    <li>No rich text. There are no fonts per word, colors, images or tables, and QuickEdit never writes RTF or Word files.</li>
+    <li>No AppleScript.</li>
+    <li>No Services of its own.</li>
+    <li>No real printing. QuickEdit never talks to a printer. Export as PDF saves a PDF you can print from Preview.</li>
+  </ul>
+</div>
+
+<div class="shots">
+  <figure>
+    <a href="images/tabs-light.png"><picture><source srcset="images/tabs-dark.png" media="(prefers-color-scheme: dark)"><img src="images/tabs-light.png" width="687" height="502" alt="A QuickEdit window with three tabs: Untitled, Untitled 2 and Untitled 3. The second tab is open and holds notes about a garden"></picture></a>
+    <figcaption class="meta">Three documents as tabs in one window.</figcaption>
+  </figure>
+</div>
+
+<div class="col">
+  <h2>Questions</h2>
+  <details>
+    <summary>How do I get new versions?</summary>
+    <p>QuickEdit does not update itself. To hear about new versions, watch the <a href="https://github.com/wizdes/QuickEdit/releases">releases page on GitHub</a>. When a new version comes out, download the new DMG and drag QuickEdit into Applications.</p>
+  </details>
+  <details>
+    <summary>Where are my settings saved?</summary>
+    <p>In <code>~/Library/Containers/dev.yili.QuickEdit/</code>. Your text files stay wherever you saved them.</p>
+  </details>
+  <details>
+    <summary>How do I uninstall QuickEdit?</summary>
+    <p>Drag QuickEdit from Applications to the Trash. To remove your settings as well, delete the folder <code>~/Library/Containers/dev.yili.QuickEdit/</code>.</p>
+  </details>
+  <details>
+    <summary>Why is there no Intel build?</summary>
+    <p>I build and test QuickEdit only on Apple silicon Macs. I do not ship a version that I cannot test, so there is no Intel build.</p>
+  </details>
+  <details>
+    <summary>Where is the source code?</summary>
+    <p>The source is on <a href="https://github.com/wizdes/QuickEdit">GitHub</a>. To report a bug or ask for something, open an <a href="https://github.com/wizdes/QuickEdit/issues">issue</a>.</p>
+  </details>
+
+  <footer class="meta">QuickEdit 1.3.0 by Yi Li · © 2026 · <a href="privacy/">Privacy policy</a> · <a href="https://yili.dev/">yili.dev</a></footer>
+</div>
+</body>
+</html>
