@@ -13,7 +13,7 @@ Rule for every field: never write "TextEdit" or any other Apple app name (guidel
 | Bundle ID | dev.yili.QuickEdit |
 | SKU | quickedit-mac |
 | Primary category | Productivity |
-| Secondary category | Developer Tools |
+| Secondary category | Utilities |
 | Content rights | No third-party content |
 | Age rating | Answer "No" or "None" to every question: 4+ |
 | Copyright | © 2026 Yi Li |
@@ -24,7 +24,7 @@ Rule for every field: never write "TextEdit" or any other Apple app name (guidel
 
 ## Promotional text (170)
 
-Opens in a blink, stays out of the way. Line numbers, a document map, tabs, your own keyboard shortcuts, and files up to 1 GB. Plain text only, saved exactly as it was.
+Opens in a blink, stays out of the way. Line numbers, a document map, tabs, your own keyboard shortcuts, and room for huge logs. Plain text, saved exactly as it was.
 
 ## Description (4000)
 
@@ -36,13 +36,13 @@ PLAIN TEXT, DONE RIGHT
 • Reads and writes dozens of encodings, and lets you choose one when you open or save.
 
 BUILT FOR REAL FILES
-• Line numbers and a document map you can click or drag to move through long files.
-• Handles very large files. Files over 512 MB open read-only, so you can still read, search and copy from a 1 GB log.
+• Line numbers and a document map you can click or drag to move through long files (up to 50 MB).
+• Handles very large files. UTF-8 files over 512 MB open read-only, so you can still read, search and copy from a 1 GB log.
 • Select Line (Command-L) jumps to a line or a range.
 • Find and Replace, spelling and grammar checks, and smart substitutions you can turn on or off.
 
 YOUR KEYS, YOUR WINDOWS
-• Give any menu command your own keyboard shortcut, with clash warnings.
+• Give almost every menu command your own keyboard shortcut, with clash warnings.
 • Tabs in every window: Command-T for a new tab, Command-1 to Command-9 to jump to one.
 • Zoom in and out, Wrap to Window or Wrap to Page, and a default window size that follows the size you last chose.
 • Export as PDF, with an optional header and footer.
@@ -55,9 +55,11 @@ QuickEdit needs a Mac with Apple silicon and macOS 27 or later.
 
 ## Keywords (100, comma separated, no spaces)
 
-text,editor,plain,txt,notes,markdown,code,line numbers,encoding,log,large files,tabs,minimap,utf-8
+text,editor,plain,txt,markdown,config,dotfiles,line numbers,encoding,log,large files,tabs,minimap
 
 ## What's New in This Version (1.3.0)
+
+App Store Connect shows no What's New field for a first version. Keep this text for the GitHub release notes and adapt it for 1.3.1.
 
 First release on the Mac App Store.
 • Save config files and dotfiles with no extension in place.
@@ -84,10 +86,11 @@ App Store Connect asks whether you are a trader. Choose what fits you; for a fre
 QuickEdit is a plain-text editor. No account or sign-in is needed, and the app makes no network connections.
 
 To try it:
-1. Launch QuickEdit. An untitled window opens. Type some text.
+1. Launch QuickEdit and open or paste a long text file (a few hundred lines), so the line numbers and map have something to show.
 2. View > Show Line Numbers turns on the line-number gutter. The document map on the right scrolls the text when clicked or dragged.
 3. Press Command-T for a new tab, Command-L to jump to a line, and Command-S to save.
-4. QuickEdit > Settings > Keyboard lets you record a new shortcut for any menu command.
+4. QuickEdit > Settings > Keyboard lets you record a new shortcut for almost every menu command.
+5. Help > Privacy Policy and Help > QuickEdit Help open the app's web pages.
 
 About printing: QuickEdit has no printer support by design. File > Export as PDF (Command-P) saves a PDF, which can then be printed from Preview. A Print command sent from Finder also saves a PDF. The app does not request the printing entitlement.
 
