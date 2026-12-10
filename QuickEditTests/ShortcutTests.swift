@@ -40,7 +40,7 @@ final class ShortcutTests: XCTestCase {
     static let allIDs = [
         "app.about", "app.settings", "app.hide", "app.hideOthers", "app.showAll", "app.quit",
         "file.new", "file.newTab", "file.open", "file.close", "file.save", "file.duplicate", "file.saveAs",
-        "file.rename", "file.moveTo", "file.saveAll", "file.revert", "file.exportPDF", "file.print",
+        "file.rename", "file.moveTo", "file.saveAll", "file.revert", "file.exportPDF",
         "edit.undo", "edit.redo", "edit.cut", "edit.copy", "edit.paste", "edit.delete", "edit.complete",
         "edit.selectAll",
         "find.find", "find.replace", "find.next", "find.previous", "find.useSelection", "find.jump",
@@ -60,7 +60,7 @@ final class ShortcutTests: XCTestCase {
     func testEveryCommandHasAStableUniqueID() {
         let ids = Shortcuts.commandItems(in: MainMenu.build()).map(\.command.id)
         XCTAssertEqual(ids, Self.allIDs)
-        XCTAssertEqual(Set(ids).count, 73) // 61 before 1.2.0, plus 2 View and 9 Window items, plus Tab 9 in 1.2.2
+        XCTAssertEqual(Set(ids).count, 72) // 61 before 1.2.0, plus 2 View and 9 Window items, plus Tab 9 in 1.2.2, minus Print in 1.3.0
     }
 
     func testDefaultShortcutsAreTheMenusOwnKeys() {
@@ -80,7 +80,7 @@ final class ShortcutTests: XCTestCase {
         for id in Shortcuts.commandItems(in: live).map(\.command.id) where ids.last != id { ids.append(id) }
         XCTAssertEqual(ids, Self.allIDs)
         let rows = Shortcuts.rows(for: live).filter { if case .command = $0 { true } else { false } }
-        XCTAssertEqual(rows.count, 73, "one row per command in the live menu bar")
+        XCTAssertEqual(rows.count, 72, "one row per command in the live menu bar")
     }
 
     // MARK: 2. The store keeps changes only
@@ -158,7 +158,7 @@ final class ShortcutTests: XCTestCase {
         let menu = MainMenu.build()
         let tab = makeTab(menu)
         let (newItem, new) = try command("file.new", in: menu)
-        let (printItem, print) = try command("file.print", in: menu)
+        let (printItem, print) = try command("file.exportPDF", in: menu)
         let moved = KeyShortcut("n", [.control, .option, .command])
         Shortcuts.set(moved, for: new, applyingTo: menu)
         Shortcuts.set(KeyShortcut("n"), for: print, applyingTo: menu)
@@ -180,7 +180,7 @@ final class ShortcutTests: XCTestCase {
         XCTAssertEqual(KeyShortcut(of: newItem), moved, "Delete did not reset New either")
         XCTAssertEqual(KeyShortcut(of: printItem), KeyShortcut("n"))
         let stored = try XCTUnwrap(saved.persisted?[Defaults.keyboardShortcutsKey] as? [String: Any])
-        XCTAssertEqual(Set(stored.keys), ["file.new", "file.print"])
+        XCTAssertEqual(Set(stored.keys), ["file.new", "file.exportPDF"])
 
         // Once Print lets go of Cmd+N, the reset works and the message goes.
         Shortcuts.set(nil, for: print, applyingTo: menu)
@@ -248,7 +248,7 @@ final class ShortcutTests: XCTestCase {
 
     func testRestoreDefaultsPutsEveryKeyBack() throws {
         let menu = MainMenu.build()
-        let (item, print) = try command("file.print", in: menu)
+        let (item, print) = try command("file.exportPDF", in: menu)
         Shortcuts.set(KeyShortcut("p", [.command, .shift]), for: print, applyingTo: menu)
         Shortcuts.restoreDefaults(applyingTo: menu)
         XCTAssertEqual(KeyShortcut(of: item), KeyShortcut("p"))
@@ -389,13 +389,13 @@ final class ShortcutTests: XCTestCase {
         KeyboardTabController(menuBar: { menu })
     }
 
-    /// One flat table: 6 menu rows, 5 Edit submenu rows, 73 commands (84
+    /// One flat table: 6 menu rows, 5 Edit submenu rows, 72 commands (83
     /// rows; Tab 9 came in 1.2.2; 72 before 1.2.0's 2 View and 9 Window items; M9 had 69 before
     /// M11's New Tab, Show Previous Tab and Show Next Tab; the mockup's 70
     /// had Open Recent > Clear Menu, which AppKit owns).
     func testTabListsEveryCommandUnderAHeaderRowPerMenu() throws {
         let tab = makeTab(MainMenu.build())
-        XCTAssertEqual(tab.rows.count, 84)
+        XCTAssertEqual(tab.rows.count, 83)
         let headers = tab.rows.compactMap { row -> String? in
             switch row {
             case let .menu(title): "menu " + title
@@ -410,7 +410,7 @@ final class ShortcutTests: XCTestCase {
             if case let .command(command, _) = row { command.name } else { nil }
         }
         XCTAssertFalse(names.contains("Clear Menu"))
-        XCTAssertEqual(tab.tableView.numberOfRows, 84)
+        XCTAssertEqual(tab.tableView.numberOfRows, 83)
         XCTAssertTrue(tab.tableView.delegate?.tableView?(tab.tableView, isGroupRow: 0) ?? false)
         XCTAssertFalse(tab.tableView.delegate?.tableView?(tab.tableView, shouldSelectRow: 0) ?? true)
     }
@@ -470,9 +470,9 @@ final class ShortcutTests: XCTestCase {
     func testDeleteRemovesTheShortcutAndRestoreBringsItBack() throws {
         let menu = MainMenu.build()
         let tab = makeTab(menu)
-        tab.startRecording("file.print")
+        tab.startRecording("file.exportPDF")
         tab.handle(.remove)
-        let (item, _) = try command("file.print", in: menu)
+        let (item, _) = try command("file.exportPDF", in: menu)
         XCTAssertTrue(KeyShortcut(of: item).isNone)
         tab.restoreButton.performClick(nil)
         XCTAssertEqual(KeyShortcut(of: item), KeyShortcut("p"))
@@ -573,7 +573,7 @@ final class ShortcutTests: XCTestCase {
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         tabs.selectTabViewItem(at: 2)
         let live = try XCTUnwrap(NSApp.mainMenu)
-        let print = try command("file.print", in: live).1
+        let print = try command("file.exportPDF", in: live).1
         Shortcuts.set(KeyShortcut("p", [.command, .shift]), for: print, applyingTo: live)
         defer { Shortcuts.restoreDefaults(applyingTo: live) }
         tab.reload()
@@ -649,13 +649,13 @@ final class ShortcutTests: XCTestCase {
     func testSavedKeyOnAnotherCommandWinsOverANewDefault() throws {
         let command = NSEvent.ModifierFlags.command.rawValue
         let control = NSEvent.ModifierFlags.control.rawValue
-        saved.store.set(["file.print": ["key": "t", "modifiers": Int(command)],
+        saved.store.set(["file.exportPDF": ["key": "t", "modifiers": Int(command)],
                          "window.minimize": ["key": "\t", "modifiers": Int(control)]],
                         forKey: Defaults.keyboardShortcutsKey)
         let menu = MainMenu.build()
         let (newTabItem, newTab) = try self.command("file.newTab", in: menu)
         let (nextItem, _) = try self.command("window.nextTab", in: menu)
-        let (printItem, print) = try self.command("file.print", in: menu)
+        let (printItem, print) = try self.command("file.exportPDF", in: menu)
         let (minimizeItem, _) = try self.command("window.minimize", in: menu)
         XCTAssertTrue(KeyShortcut(of: newTabItem).isNone, "New Tab gets no key")
         XCTAssertTrue(KeyShortcut(of: nextItem).isNone, "Show Next Tab gets no key")

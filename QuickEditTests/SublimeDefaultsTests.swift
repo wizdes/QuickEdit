@@ -70,7 +70,16 @@ final class SublimeDefaultsTests: XCTestCase {
     func testRestoreAllDefaultsGivesBack13Point() throws {
         let controller = settings()
         controller.setPlainTextFont(try XCTUnwrap(NSFont(name: "Courier", size: 20)))
-        controller.restoreAllDefaults(nil)
+        // Restore All asks first since 1.3.0; answer Restore.
+        let originalConfirm = SettingsWindowController.confirmRestore
+        SettingsWindowController.confirmRestore = { _, _ in .alertFirstButtonReturn }
+        defer { SettingsWindowController.confirmRestore = originalConfirm }
+        let restored = expectation(description: "Restore All Defaults")
+        Task { @MainActor in
+            await controller.confirmRestoreAllDefaults()
+            restored.fulfill()
+        }
+        wait(for: [restored], timeout: 5)
         XCTAssertEqual(TextViewFactory.plainFont().pointSize, 13)
         XCTAssertEqual(controller.fontNameField?.stringValue, SettingsWindowController.fontDescription(TextViewFactory.plainFont()))
     }

@@ -285,7 +285,7 @@ final class ContrastTests: XCTestCase {
         // the warning and a changed row are on screen then.
         let tab = try XCTUnwrap(controller.keyboardTab)
         let menu = MainMenu.build()
-        let print = try XCTUnwrap(Shortcuts.commandItems(in: menu).first { $0.command.id == "file.print" }).command
+        let print = try XCTUnwrap(Shortcuts.commandItems(in: menu).first { $0.command.id == "file.exportPDF" }).command
         let live = try XCTUnwrap(NSApp.mainMenu)
         Shortcuts.set(KeyShortcut("p", [.command, .shift]), for: print, applyingTo: live)
         defer { Shortcuts.restoreDefaults(applyingTo: live) }
