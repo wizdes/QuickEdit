@@ -139,4 +139,26 @@ final class SandboxTests: XCTestCase {
         let services = NSSharingService.sharingServices(forItems: [url])
         XCTAssertFalse(services.isEmpty, "no sharing services for a saved file in the sandbox")
     }
+
+    /// m2 audit 6: the document types show plain names in messages, and a
+    /// plain-text type is an Alternate handler, so a store install does not
+    /// take over double-clicked .txt files from other editors.
+    func testDocumentTypesHaveReadableNamesAndPlainTextIsAlternate() throws {
+        let types = try XCTUnwrap(Bundle.main.infoDictionary?["CFBundleDocumentTypes"] as? [[String: Any]])
+        func entry(_ contentType: String) throws -> [String: Any] {
+            try XCTUnwrap(types.first { ($0["LSItemContentTypes"] as? [String])?.contains(contentType) == true },
+                          "no document type for \(contentType)")
+        }
+        let plain = try entry("public.plain-text")
+        XCTAssertEqual(plain["CFBundleTypeName"] as? String, "Plain Text Document")
+        XCTAssertEqual(plain["LSHandlerRank"] as? String, "Alternate")
+        XCTAssertEqual(plain["CFBundleTypeRole"] as? String, "Editor", "the role stays as it was")
+        let text = try entry("public.text")
+        XCTAssertEqual(text["CFBundleTypeName"] as? String, "Text Document")
+        XCTAssertEqual(text["CFBundleTypeRole"] as? String, "Editor", "the role stays as it was")
+        for type in types {
+            let name = type["CFBundleTypeName"] as? String ?? ""
+            XCTAssertFalse(name.hasPrefix("public."), "\(name) shows a raw type id in messages")
+        }
+    }
 }

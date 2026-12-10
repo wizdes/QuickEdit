@@ -7,10 +7,16 @@ enum LaunchStamp {
     private static var mainNs: UInt64 = 0
     private static var armed = false
 
+    #if APPSTORE
+    /// The store build has no launch log (scripts/appstore-check.sh fails
+    /// a binary that names the log variables).
+    private static let logPath: String? = nil
+    #else
     private static let logPath: String? = {
         let env = ProcessInfo.processInfo.environment
         return env["QUICKEDIT_LAUNCH_LOG"] ?? env["FASTPAD_LAUNCH_LOG"]
     }()
+    #endif
 
     static func now() -> UInt64 { clock_gettime_nsec_np(CLOCK_UPTIME_RAW) }
 

@@ -194,6 +194,7 @@ final class TabMenuCleaner: NSObject, NSMenuDelegate {
         // Posted on the main thread, by the menu that changed.
         observer = NotificationCenter.default.addObserver(forName: NSMenu.didAddItemNotification, object: nil,
                                                           queue: nil) { [weak self] note in
+            guard Thread.isMainThread else { return }
             nonisolated(unsafe) let menu = note.object as? NSMenu
             MainActor.assumeIsolated {
                 guard let self, let menu, menu.delegate === self else { return }
