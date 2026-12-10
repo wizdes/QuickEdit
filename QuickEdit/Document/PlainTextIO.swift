@@ -167,7 +167,16 @@ enum PlainTextIO {
         if data.count > nonUTF8Limit {
             let usedEncoding = preferred ?? url.flatMap { encodingNamedByAttribute(of: $0) }
             let otherEncoding = usedEncoding.map { $0 != .utf8 } ?? false
-            if otherEncoding || decodeInPlace(data, as: .utf8) == nil {
+            let isUTF8 = decodeInPlace(data, as: .utf8) != nil
+            if otherEncoding, isUTF8, let usedEncoding {
+                // UTF-8 text asked for in another encoding (a Settings or
+                // Open panel choice, or a stale tag): say how to open it.
+                throw CocoaError(.fileReadUnknown, userInfo: [
+                    NSLocalizedDescriptionKey: "This file is too large to open as \(String.localizedName(of: usedEncoding)).",
+                    NSLocalizedRecoverySuggestionErrorKey: "Files over 512 MB open only as UTF-8. Choose File > Open\u{2026}, set Text Encoding to Automatic or Unicode (UTF-8), and open it again.",
+                ])
+            }
+            if otherEncoding || !isUTF8 {
                 throw CocoaError(.fileReadUnknown, userInfo: [
                     NSLocalizedDescriptionKey: "This file is too large to open unless it is UTF-8 text.",
                     NSLocalizedRecoverySuggestionErrorKey: "QuickEdit opens files over 512 MB only when they are UTF-8.",

@@ -64,8 +64,10 @@ enum TextViewFactory {
     static func initialContentSize() -> NSSize {
         let font = plainFont()
         let padding = NSTextContainer().lineFragmentPadding
-        let columns = CGFloat(max(1, Defaults.integer(.widthInChars)))
-        let rows = CGFloat(max(1, Defaults.integer(.heightInChars)))
+        // Never below the window's minimum (20 x 5): a size saved by 1.2.x
+        // or typed in Settings could be a sliver (final review).
+        let columns = CGFloat(max(DocumentWindowController.minimumColumns, Defaults.integer(.widthInChars)))
+        let rows = CGFloat(max(DocumentWindowController.minimumRows, Defaults.integer(.heightInChars)))
         return NSSize(width: (columns * xAdvance(of: font) + 2 * padding).rounded(.up),
                       height: rows * lineHeight(of: font))
     }

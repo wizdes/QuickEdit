@@ -474,7 +474,12 @@ final class ShortcutTests: XCTestCase {
         tab.handle(.remove)
         let (item, _) = try command("file.exportPDF", in: menu)
         XCTAssertTrue(KeyShortcut(of: item).isNone)
+        // 1.3.0: the button asks first; answer Restore and let the reset run.
+        let originalConfirm = SettingsWindowController.confirmRestore
+        SettingsWindowController.confirmRestore = { _, _ in .alertFirstButtonReturn }
+        defer { SettingsWindowController.confirmRestore = originalConfirm }
         tab.restoreButton.performClick(nil)
+        RunLoop.main.run(until: Date().addingTimeInterval(0.3))
         XCTAssertEqual(KeyShortcut(of: item), KeyShortcut("p"))
         XCTAssertEqual(tab.restoreButton.title, "Restore Keyboard Defaults")
     }
@@ -798,6 +803,20 @@ final class ShortcutTests: XCTestCase {
         XCTAssertEqual(KeyShortcut(of: try command("file.exportPDF", in: again).0), KeyShortcut("e", [.command, .shift]))
         XCTAssertEqual(KeyShortcut(of: try command("file.newTab", in: again).0), KeyShortcut("t"), "New Tab keeps Cmd+T")
         XCTAssertNil(Shortcuts.overrides(in: saved.store)["file.print"])
+    }
+
+    /// After the move, Reset on Export as PDF… sticks: the retired Print entry
+    /// is gone from the store, so it cannot move back on the next read (final review).
+    func testResetAfterThePrintMoveSticks() throws {
+        let cmd = Int(NSEvent.ModifierFlags.command.rawValue)
+        saved.store.set(["file.print": ["key": "t", "modifiers": cmd]], forKey: Defaults.keyboardShortcutsKey)
+        let menu = MainMenu.build()
+        let (item, export) = try command("file.exportPDF", in: menu)
+        XCTAssertEqual(KeyShortcut(of: item), KeyShortcut("t"))
+        Shortcuts.set(nil, for: export, store: saved.store, applyingTo: menu)
+        XCTAssertEqual(KeyShortcut(of: item), KeyShortcut("p"), "Reset gave Export as PDF its Cmd+P")
+        XCTAssertNil(saved.store.dictionary(forKey: Defaults.keyboardShortcutsKey)?["file.print"], "the retired id is still saved")
+        XCTAssertEqual(KeyShortcut(of: try command("file.exportPDF", in: MainMenu.build()).0), KeyShortcut("p"), "the old key came back")
     }
 
     /// A saved id the menu does not have owns no key: it does not block the

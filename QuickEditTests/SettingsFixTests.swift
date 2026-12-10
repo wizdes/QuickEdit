@@ -213,6 +213,23 @@ final class SettingsFixTests: XCTestCase {
         XCTAssertEqual(asked, 1, "two presses showed \(asked) confirmations")
     }
 
+    /// Restore Keyboard Defaults pressed twice asks once too (final review).
+    func testRestoreKeyboardPressedTwiceAsksOnce() async throws {
+        let controller = makeController()
+        let tab = try XCTUnwrap(controller.keyboardTab)
+        var asked = 0
+        SettingsWindowController.confirmRestore = { _, _ in
+            asked += 1
+            await Task.yield()
+            return .alertSecondButtonReturn
+        }
+        let first = Task { await tab.confirmRestoreKeyboardDefaults() }
+        let second = Task { await tab.confirmRestoreKeyboardDefaults() }
+        await first.value
+        await second.value
+        XCTAssertEqual(asked, 1, "two presses showed \(asked) confirmations")
+    }
+
     // MARK: Restore Keyboard Defaults asks first (R2M11)
 
     /// Drives the button's action, which starts the confirmation as a task.

@@ -272,6 +272,13 @@ enum Shortcuts {
     static func set(_ shortcut: KeyShortcut?, for command: MenuCommand, store: UserDefaults = Defaults.store,
                     applyingTo menu: NSMenu? = NSApp.mainMenu) {
         var dict = (store.dictionary(forKey: Defaults.keyboardShortcutsKey)) ?? [:]
+        // Move retired ids (file.print) to their successor in the store
+        // itself before the change, so a Reset on the successor sticks and
+        // the old value cannot come back on the next read (final review).
+        for (retired, successor) in retiredIDs {
+            guard let old = dict.removeValue(forKey: retired) else { continue }
+            if dict[successor] == nil { dict[successor] = old }
+        }
         if let shortcut, !(shortcut.matches(command.defaultShortcut)
                             && shortcut.isNone == command.defaultShortcut.isNone) {
             dict[command.id] = shortcut.normalized.storedValue
@@ -352,7 +359,9 @@ enum Shortcuts {
     private static func applyHiddenPlus(in menu: NSMenu, overrides: [String: KeyShortcut], commands: [MenuCommand]) {
         let plusPress = KeyShortcut("+", [.command])
         let shiftedEqual = KeyShortcut("=", [.command, .shift])
-        let zoomInCustom = !(overrides["view.zoomIn"]?.isNone ?? true)
+        // Any saved value counts, a cleared one too: a user who removed Zoom
+        // In's key does not want the hidden Cmd++ to keep zooming.
+        let zoomInCustom = overrides["view.zoomIn"] != nil
         let taken = zoomInCustom || commands.contains { command in
             let now = shortcut(for: command, overrides: overrides)
             return now.matches(plusPress) || now.matches(shiftedEqual)

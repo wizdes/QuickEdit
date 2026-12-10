@@ -79,6 +79,16 @@ final class WindowSizeMemoryTests: XCTestCase {
         XCTAssertEqual(saved.persisted?[DefaultsKey.heightInChars.rawValue] as? Int, 20)
     }
 
+    /// A saved size below the minimum (1.2.x, or typed in Settings) opens at
+    /// the minimum, never as a sliver (final review).
+    func testSavedSizeBelowTheMinimumOpensAtTheMinimum() throws {
+        Defaults.store.set(5, forKey: DefaultsKey.widthInChars.rawValue)
+        Defaults.store.set(1, forKey: DefaultsKey.heightInChars.rawValue)
+        let size = TextViewFactory.initialContentSize()
+        XCTAssertGreaterThanOrEqual(size.width, CGFloat(DocumentWindowController.minimumColumns) * TextViewFactory.xAdvance(of: font))
+        XCTAssertGreaterThanOrEqual(size.height, CGFloat(DocumentWindowController.minimumRows) * TextViewFactory.lineHeight(of: font) - 0.5)
+    }
+
     func testNewWindowOpensAtTheSavedSize() throws {
         let first = try window()
         resizeByHand(first, columns: 110, rows: 44)

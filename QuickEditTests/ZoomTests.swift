@@ -194,6 +194,11 @@ final class ZoomTests: XCTestCase {
         XCTAssertEqual(plus.keyEquivalent, "", "the hidden + item has no key while Zoom In has its own")
         Shortcuts.set(nil, for: zoomIn.command, applyingTo: menu)
         XCTAssertEqual(plus.keyEquivalent, "+")
+        // A cleared Zoom In (no key at all) clears the hidden Cmd++ too (final review).
+        Shortcuts.set(KeyShortcut.empty, for: zoomIn.command, applyingTo: menu)
+        XCTAssertEqual(plus.keyEquivalent, "", "a cleared Zoom In leaves no hidden Cmd++")
+        Shortcuts.set(nil, for: zoomIn.command, applyingTo: menu)
+        XCTAssertEqual(plus.keyEquivalent, "+")
 
         let minimize = try XCTUnwrap(Shortcuts.commandItems(in: menu).first { $0.command.id == "window.minimize" })
         let plusPress = KeyShortcut("+", [.command])

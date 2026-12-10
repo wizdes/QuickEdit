@@ -471,7 +471,8 @@ final class GutterAndMapTests: XCTestCase {
         XCTAssertTrue(children.contains { $0 === controller.textView }, "children: \(children)")
         XCTAssertFalse(children.contains { $0 === controller.lineNumberView })
         let content = try XCTUnwrap(controller.window?.contentView?.accessibilityChildren()).map { $0 as AnyObject }
-        XCTAssertTrue(content.contains { $0 === controller.documentMap }, "the map is reachable")
+        // 1.3.0 (audit K10): the map is no VoiceOver stop; it had no value or action.
+        XCTAssertFalse(content.contains { $0 === controller.documentMap }, "the map is still a VoiceOver stop")
     }
 
     /// Screenshot of a window with the gutter and the map, for root.

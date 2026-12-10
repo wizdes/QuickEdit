@@ -142,7 +142,12 @@ final class M6ReviewFixTests: XCTestCase {
         EncodingManager.shared.setEnabled([.utf8, .shiftJIS])
         defer { EncodingManager.shared.revertToDefault() }
         let (controller, _) = try makeController()
+        // 1.3.0: the button asks first; answer Restore and let the reset run.
+        let originalConfirm = SettingsWindowController.confirmRestore
+        SettingsWindowController.confirmRestore = { _, _ in .alertFirstButtonReturn }
+        defer { SettingsWindowController.confirmRestore = originalConfirm }
         try XCTUnwrap(controller.restoreButton).performClick(nil)
+        RunLoop.main.run(until: Date().addingTimeInterval(0.3))
         XCTAssertEqual(EncodingManager.enabledEncodings(), [.utf8, .shiftJIS], "Restore All Defaults keeps Encodings")
     }
 

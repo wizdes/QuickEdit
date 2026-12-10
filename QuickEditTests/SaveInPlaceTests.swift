@@ -95,6 +95,15 @@ final class SaveInPlaceTests: XCTestCase {
         XCTAssertEqual(try typeOf(named: "picture", png), "public.data")
     }
 
+    /// A known non-text type stays public.data even when its start reads as
+    /// text: a PDF opens view-only, never as editable text (final review).
+    func testKnownBinaryTypesStayDataEvenWhenTheirStartIsText() throws {
+        XCTAssertEqual(try typeOf(named: "doc.pdf", Array("%PDF-1.7 plain ascii start\n".utf8)), "public.data")
+        let png: [UInt8] = [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A] + [UInt8](repeating: 0, count: 24)
+        XCTAssertEqual(try typeOf(named: "photo.png", png), "public.data", "a rejected PNG keeps the Viewer type")
+        XCTAssertEqual(try typeOf(named: "app.conf", Array("port=80\n".utf8)), TextDocument.plainTextType)
+    }
+
     /// A NUL byte makes the file binary, even when the rest is ASCII.
     func testNULByteWithoutExtensionStaysData() throws {
         XCTAssertEqual(try typeOf(named: "blob", [0x61, 0x00, 0x62, 0x0A]), "public.data")

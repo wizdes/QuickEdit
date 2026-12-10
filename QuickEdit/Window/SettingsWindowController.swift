@@ -1114,7 +1114,13 @@ final class KeyboardTabController: NSObject, NSTableViewDataSource, NSTableViewD
 
     /// Asks before Restore Keyboard Defaults (R2M11), with the same
     /// confirmation as Restore All Defaults.
+    private var isAskingToRestoreKeyboard = false
+
     func confirmRestoreKeyboardDefaults() async {
+        // One question at a time, as Restore All Defaults.
+        guard !isAskingToRestoreKeyboard else { return }
+        isAskingToRestoreKeyboard = true
+        defer { isAskingToRestoreKeyboard = false }
         let alert = NSAlert()
         alert.messageText = "Restore all keyboard shortcuts to their defaults?"
         alert.addButton(withTitle: "Restore")

@@ -169,6 +169,18 @@ final class DocumentSafetyTests: XCTestCase {
         }
     }
 
+    /// UTF-8 text asked for in another encoding (the Settings default) is
+    /// refused with a message that names that encoding and says how to open it.
+    func testLargeUTF8FileAskedForInLatin1SaysHowToOpenIt() throws {
+        PlainTextIO.nonUTF8Limit = 4
+        let utf8 = Data("caf\u{E9}\n".utf8)
+        XCTAssertThrowsError(try PlainTextIO.decodeInPlace(utf8, url: nil, preferred: .windowsCP1252, fallback: .windowsCP1252)) { error in
+            let ns = error as NSError
+            XCTAssertTrue(ns.localizedDescription.contains(String.localizedName(of: .windowsCP1252)), ns.localizedDescription)
+            XCTAssertTrue((ns.localizedRecoverySuggestion ?? "").contains("Automatic"), ns.localizedRecoverySuggestion ?? "")
+        }
+    }
+
     func testLargeUTF8FileStillOpens() throws {
         PlainTextIO.nonUTF8Limit = 4
         let utf8 = Data("caf\u{E9}\n".utf8) // 6 bytes, over the limit, valid UTF-8

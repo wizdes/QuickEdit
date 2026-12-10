@@ -36,11 +36,17 @@ final class DocumentController: NSDocumentController {
             throw CocoaError(.fileReadUnknown, userInfo: [NSURLErrorKey: url])
         }
         if type.conforms(to: .text) { return TextDocument.plainTextType }
-        // R2F2: only a file whose start is text becomes plain text; binary
-        // data (PNG, zip, Mach-O) keeps public.data, shown and never saved
-        // in place.
-        if type.conforms(to: .data), values.isRegularFile == true, try Self.startsAsText(url) {
-            return TextDocument.plainTextType
+        if type.conforms(to: .data) {
+            // R2F2 and the final review: only a file macOS knows no type for
+            // (plain public.data, or a dynamic type such as .conf or a bare
+            // Makefile) whose start is text becomes plain text. A known
+            // non-text type (PDF, PNG, zip) and binary data stay public.data,
+            // the Viewer type: shown, never saved in place.
+            let unknown = type == .data || type.isDynamic
+            if unknown, values.isRegularFile == true, try Self.startsAsText(url) {
+                return TextDocument.plainTextType
+            }
+            return UTType.data.identifier
         }
         return type.identifier
     }
