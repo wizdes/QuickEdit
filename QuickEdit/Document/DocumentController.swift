@@ -20,20 +20,23 @@ final class DocumentController: NSDocumentController {
     /// A file of any text type (.md, .swift, .json, .html...) opens as
     /// `public.plain-text`, the one type QuickEdit writes, so Save and
     /// autosave can write it in place. TextEdit narrows types the same way
-    /// (reference/apple/Document.m:80-100 and :167). Any other file
-    /// (extension-less or unknown data) opens as `public.data`, a Viewer type
-    /// like TextEdit's "Unknown document": it is shown as plain text, and
-    /// saving it goes through Save As to plain text. AppKit calls this on
-    /// background threads while it opens files, so it must not need the main
-    /// actor; it reads the file's type itself instead of calling super, and
-    /// returns other types (folders, packages) unchanged so AppKit shows its
-    /// own "cannot open files in this format" error for them.
+    /// (reference/apple/Document.m:80-100 and :167). A regular file of
+    /// `public.data` (extension-less or unknown data: Makefile, README,
+    /// .gitignore, *.conf) also opens as `public.plain-text`. Left as
+    /// `public.data`, a Viewer type, its Save would never reach the file and
+    /// AppKit would offer a Save panel. TextEdit sets the type after reading
+    /// the file for the same reason (reference/apple/Document.m:236). Folders
+    /// and packages keep their own type, so AppKit shows its "cannot open
+    /// files in this format" error for them. AppKit calls this on background
+    /// threads while it opens files, so it must not need the main actor; it
+    /// reads the file's type itself instead of calling super.
     override nonisolated func typeForContents(of url: URL) throws -> String {
-        guard let type = try url.resourceValues(forKeys: [.contentTypeKey]).contentType else {
+        let values = try url.resourceValues(forKeys: [.contentTypeKey, .isRegularFileKey])
+        guard let type = values.contentType else {
             throw CocoaError(.fileReadUnknown, userInfo: [NSURLErrorKey: url])
         }
         if type.conforms(to: .text) { return TextDocument.plainTextType }
-        if type.conforms(to: .data) { return UTType.data.identifier }
+        if type.conforms(to: .data), values.isRegularFile == true { return TextDocument.plainTextType }
         return type.identifier
     }
 
