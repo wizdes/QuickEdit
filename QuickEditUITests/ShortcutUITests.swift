@@ -66,6 +66,10 @@ final class ShortcutUITests: QuickEditUITestCase {
         // Restore Keyboard Defaults puts Cmd+N back.
         let restored = openKeyboardTab()
         restored.buttons["RestoreKeyboardDefaults"].click()
+        // 1.3.0: it asks first.
+        let confirm = app.sheets.buttons["Restore"]
+        XCTAssertTrue(confirm.waitForExistence(timeout: 5), "Restore Keyboard Defaults did not ask")
+        confirm.click()
         let reset = restored.buttons["Shortcut-file.new"]
         waitUntil(5, "New's shortcut was not restored") { reset.exists && (reset.value as? String) == "\u{2318}N" }
     }

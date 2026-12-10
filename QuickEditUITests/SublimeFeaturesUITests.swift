@@ -32,7 +32,16 @@ final class SublimeFeaturesUITests: QuickEditUITestCase {
         }
     }
 
-    private var map: XCUIElement { frontWindow.groups["Document map"] }
+    /// The map is no accessibility element since 1.3.0 (VoiceOver skips
+    /// it), so it shows, like the gutter, as room beside the text: the text
+    /// view ends about the map's width (100 pt) before the window's right edge.
+    private var mapShows: Bool { frontWindow.frame.maxX - textView.frame.maxX > 80 }
+
+    /// Where the map sits: the window's right 100 pt, beside the text.
+    private var mapFrame: CGRect {
+        let window = frontWindow.frame
+        return CGRect(x: window.maxX - 100, y: textView.frame.minY, width: 100, height: textView.frame.height)
+    }
 
     /// The gutter is no accessibility element (it fails the audit as a
     /// ruler), so it shows as the text view's offset from the window's
@@ -250,9 +259,9 @@ final class SublimeFeaturesUITests: QuickEditUITestCase {
 
     func testGutterAndMapShowAndHideFromTheViewMenu() throws {
         launchWithTestSettings()
-        XCTAssertTrue(map.waitForExistence(timeout: 5), "no document map by default")
+        waitUntil(5, "no document map by default") { self.mapShows }
         XCTAssertFalse(gutterShows, "line numbers are off by default since 1.2.1")
-        XCTAssertGreaterThan(map.frame.minX, textView.frame.midX, "the map is on the right")
+        XCTAssertGreaterThan(mapFrame.minX, textView.frame.midX, "the map is on the right")
         let width = frontWindow.frame.width
 
         // 1.2.1: turn them on first, so the rest runs as in 1.2.0.
@@ -265,18 +274,18 @@ final class SublimeFeaturesUITests: QuickEditUITestCase {
         waitUntil(5, "the gutter did not hide") { !self.gutterShows }
         app.menuBars.menuBarItems["View"].click()
         app.menuBars.menuBarItems["View"].menuItems["Show Document Map"].click()
-        waitUntil(5, "the map did not hide") { !self.map.exists }
+        waitUntil(5, "the map did not hide") { !self.mapShows }
         XCTAssertEqual(frontWindow.frame.width, width, "the window keeps its size")
 
         app.menuBars.menuBarItems["View"].click()
         app.menuBars.menuBarItems["View"].menuItems["Show Line Numbers"].click()
         app.menuBars.menuBarItems["View"].click()
         app.menuBars.menuBarItems["View"].menuItems["Show Document Map"].click()
-        waitUntil(5, "the gutter and the map did not come back") { self.gutterShows && self.map.exists }
+        waitUntil(5, "the gutter and the map did not come back") { self.gutterShows && self.mapShows }
 
         // Wrap to Page hides both.
         safePress("w", [.command, .shift])
-        waitUntil(5, "Wrap to Page kept the map") { !self.map.exists }
+        waitUntil(5, "Wrap to Page kept the map") { !self.mapShows }
         // The page sits in the middle of the window, so the offset test
         // does not apply; the unit tests check the ruler is off.
     }
@@ -313,7 +322,7 @@ final class SublimeFeaturesUITests: QuickEditUITestCase {
         let url = try fixtureFolder("gutter-map").appendingPathComponent("sixty.txt")
         launchWithTestSettings(opening: url.path)
         let window = frontWindow
-        XCTAssertTrue(map.waitForExistence(timeout: 5))
+        waitUntil(5, "no document map") { self.mapShows }
         XCTAssertFalse(gutterShows, "line numbers are off by default since 1.2.1")
         // The mouse well away from the map: the box is hidden.
         textView.coordinate(withNormalizedOffset: CGVector(dx: 0.2, dy: 0.5)).hover()
@@ -321,14 +330,16 @@ final class SublimeFeaturesUITests: QuickEditUITestCase {
         let rest = window.screenshot()
         attachScreenshot("m121-map-at-rest", rest)
         // Over the map: the box fades in (0.15 s).
-        map.hover()
+        let map = mapFrame
+        window.coordinate(withNormalizedOffset: .zero)
+            .withOffset(CGVector(dx: map.midX - window.frame.minX, dy: map.midY - window.frame.minY)).hover()
         RunLoop.current.run(until: Date().addingTimeInterval(0.8))
         let hovered = window.screenshot()
         attachScreenshot("m121-map-hovered", hovered)
         // The box covers the lines on screen, at the map's top: the band
         // there must change between the two pictures (review fix 4).
-        let band = CGRect(x: map.frame.minX - window.frame.minX + 10, y: map.frame.minY - window.frame.minY + 4,
-                          width: map.frame.width - 20, height: 30)
+        let band = CGRect(x: map.minX - window.frame.minX + 10, y: map.minY - window.frame.minY + 4,
+                          width: map.width - 20, height: 30)
         let changed = try changedFraction(rest, hovered, in: band)
         XCTAssertGreaterThan(changed, 0.2, "the box did not show on hover (\(changed) of the band changed)")
         textView.coordinate(withNormalizedOffset: CGVector(dx: 0.2, dy: 0.5)).hover()
