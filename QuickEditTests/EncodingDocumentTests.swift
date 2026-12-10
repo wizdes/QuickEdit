@@ -139,7 +139,7 @@ final class EncodingDocumentTests: XCTestCase {
         XCTAssertEqual(EncodingManager.allAvailableEncodings.first.map { String.localizedName(of: $0) }?.hasPrefix("Unicode"), true,
                        "Unicode encodings sort first")
         let buttons = panel.contentView?.subviews.compactMap { ($0 as? NSButton)?.title }
-        XCTAssertEqual(buttons, ["Select all", "Clear all", "Revert to default"])
+        XCTAssertEqual(buttons, ["Select All", "Clear All", "Revert to Default"])
         // A checkbox click turns that encoding off in the list.
         let utf8Row = try XCTUnwrap(EncodingManager.allAvailableEncodings.firstIndex(of: .utf8))
         table.scrollRowToVisible(utf8Row)
