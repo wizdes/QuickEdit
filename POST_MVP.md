@@ -28,3 +28,4 @@ One line each.
 - Flaky: `FindAndLineTests.testReplaceAllIgnoringCase` failed in the same run ("Not hittable: Button ... label: 'All'") and passed alone. Wait for the find bar's All button to be hittable before the click.
 - 2026-12-09: `GutterAndMapTests.testTextNumbersAndMapAreAllVisible` ("no numbers in the gutter", 1 vs >10) and `testDraggingTheBoxKeepsItUnderThePointer` (box top 332 vs 350) fail on v1.2.3 too, run with the screen locked and load ~70. Rerun with the screen unlocked; if they still fail, find what drawing they depend on.
 - 2026-12-09: a Shift+punctuation shortcut saved by 1.2.x (e.g. ";" with Shift) still loads and fires, but a new recording of the same keys is stored as ":" with Cmd, so the clash between them is missed. Migrate old saved values.
+- 2026-12-09: Settings dim colours (SettingsWindowController.swift about 704-722) ignore Increase Contrast; the gutter and map now use IncreaseContrast (LineNumberRulerView.swift).

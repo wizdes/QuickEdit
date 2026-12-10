@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>QuickEdit App Store fixes, round 1</title>
+<meta name="claude:search" content="A fix report for a Mac plain-text editor before its first App Store submission. It lists the fixes made after an adversarial audit, the tests that prove them, what to try, and choices to check. It reads like a signed-off punch list.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Spectral:wght@500&family=Inter:wght@400;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE: clinical inspection report, calm, exact.
+   IDEA: a pre-flight punch list: each finding is a line item with a stamp.
+   PICTURE: a severity bar of all findings, coloured by what happens to them.
+   COLOUR and TYPE: white, ink, ultramarine for "fixed", amber-free; Spectral titles, Inter body.
+   LAYOUT: one reading column, wide bar on top, punch-list tables below. */
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0d0e18);--ink:light-dark(#14110f,#e9e8f2);--mute:light-dark(#5d5a66,#a3a1b3);--rule:light-dark(#e3e2ea,#262838);--blue:light-dark(#1d2bd8,#8d97ff);--now:light-dark(#0b5d63,#5cc7cf);--later:light-dark(#9aa0ad,#5b6072);--keep:light-dark(#6b4fb0,#b49cff);--bad:light-dark(#b3261e,#ff8a80)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+.band{padding:clamp(28px,4vw,56px) max(5vw,16px);max-width:1040px;margin:0 auto}
+h1,h2{font-family:Spectral,Georgia,serif;font-weight:500;line-height:1.1;text-wrap:balance;margin:0 0 .4em}
+h1{font-size:clamp(32px,5vw,48px)}h2{font-size:28px;margin-top:1.6em}
+p{max-width:68ch}.mute{color:var(--mute);font-size:14px}
+.bar{display:flex;height:56px;border-radius:6px;overflow:hidden;margin:22px 0 10px}
+.bar div{display:flex;align-items:center;justify-content:center;color:#fff;font-weight:600;font-size:14px;white-space:nowrap}
+.legend{display:flex;flex-wrap:wrap;gap:8px 22px;font-size:14px}.legend span::before{content:"";display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:6px;vertical-align:-1px;background:var(--c)}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:16px;margin:26px 0}
+.stat b{display:block;font-family:Spectral,serif;font-size:40px;font-weight:500;line-height:1}.stat span{font-size:14px;color:var(--mute)}
+table{width:100%;border-collapse:collapse;margin:10px 0 0;font-size:15px}
+th{text-align:left;font-weight:600;font-size:13px;color:var(--mute);border-bottom:1px solid var(--ink);padding:6px 8px}
+td{border-bottom:1px solid var(--rule);padding:8px;vertical-align:top}
+.tag{display:inline-block;font-size:12px;font-weight:600;padding:2px 8px;border-radius:99px;color:#fff;white-space:nowrap}
+.HIGH{background:var(--bad)}.MED{background:var(--blue)}.LOW{background:var(--later)}.BLK{background:#000}
+.st{white-space:nowrap;font-weight:600}.done{color:var(--now)}.next{color:var(--blue)}.keep{color:var(--keep)}
+ol li,ul li{margin:.3em 0;max-width:70ch}
+code{font-size:14px;overflow-wrap:anywhere}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:7em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:6.5em;margin-inline-start:-7em;color:var(--mute)}.stack td:empty{display:none}.bar div{font-size:0}}
+</style><script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script></head><body>
+<div class="band">
+<p class="mute">QuickEdit 1.3.0 · Mac App Store prep · Milestone 2 of 4 · 2026-12-09</p>
+<h1>All 12 serious audit issues are fixed, each with a test that failed first.</h1>
+<p>Nine builders fixed the high and medium findings from the six-reviewer audit, in 29 commits. Every fix started with a test that reproduced the bug, then passed after the change. A second round of three reviewers is now trying to break these fixes.</p>
+<div class="stats">
+<div class="stat"><b>12 / 12</b><span>serious issues fixed</span></div>
+<div class="stat"><b>~30</b><span>medium and low issues fixed</span></div>
+<div class="stat"><b>98 / 98</b><span>affected tests at the merge</span></div>
+<div class="stat"><b>45 min</b><span>of a 210-minute budget</span></div>
+</div>
+<h2>What changed</h2>
+<table class="stack"><thead><tr><th>Area</th><th>What you will notice</th></tr></thead><tbody><tr><td>Files with no extension save in place</td><td>Makefile, .gitignore, app.conf: edit, Cmd+S, the same file changes. 38 of 38 file tests.</td></tr><tr><td>Own autosave and Duplicate files keep their encoding</td><td>A non-Automatic "Opening files" encoding no longer garbles restored text or duplicates. A bad encoding setting no longer crashes.</td></tr><tr><td>Window size</td><td>Minimum 20 columns by 5 lines; zoom no longer distorts the remembered size; windows fit the screen. 11 of 11.</td></tr><tr><td>Select Line</td><td>The empty last line is reachable; past the end says "This document has N lines." 24 of 24.</td></tr><tr><td>Menus</td><td>Print… gone, Export as PDF… has Cmd+P; one Revert item; Help opens the product page; Cmd++ zooms on every keyboard; Cmd+. only acts when the text has focus; line number and map items off in Wrap to Page.</td></tr><tr><td>Keyboard shortcuts</td><td>The recorder saves the key you pressed on German, French and Russian layouts; macOS keys like Cmd+` are refused; dead keys explain themselves. 35 of 35.</td></tr><tr><td>Settings</td><td>Restore All Defaults asks first; the note says settings apply to new windows; VoiceOver no longer reads stale text; encodings list keeps focus. 44 of 44.</td></tr><tr><td>Saving and reloading</td><td>A failed reload no longer lets the next keystroke overwrite another app's version; untitled legacy-encoding text autosaves; lossy warning says what is lost; Save As keeps .md; "Meeting 3.5" gets .txt; huge non-UTF-8 files are refused before they eat memory. 92 of 92.</td></tr><tr><td>Document window</td><td>Large-file notes moved to the subtitle, so tabs show the file name; map ignores the first click and VoiceOver; Increase Contrast and Reduce Motion respected.</td></tr><tr><td>Store build</td><td>Test launch flags are compiled out; document type names are readable; QuickEdit no longer takes over .txt double-clicks. Store check 9 of 9.</td></tr></tbody></table>
+<h2>Try this</h2>
+<ol>
+<li>Build with <code>./build.sh</code> in the repo, open <code>build/Release/QuickEdit.app</code>, then open a <code>Makefile</code> or <code>.gitignore</code>, type a line and press Cmd+S. The same file changes; no copy, no ".txt".</li>
+<li>Drag a window as small as it goes, then press Cmd+N. The new window is a readable size, not a sliver.</li>
+<li>Open the File menu: one Revert item, no Print…, and Export as PDF… on Cmd+P. Help &gt; QuickEdit Help opens the product page.</li>
+</ol>
+<h2>Not checked yet</h2>
+<ul>
+<li>UI tests: the screen is locked, so only unit and shell tests ran. The full UI run needs the screen unlocked (in M3).</li>
+<li>Two gutter tests fail on the released 1.2.3 code too with the screen locked; they are on the follow-up list and rerun in M3.</li>
+<li>Real keyboard layouts: the recorder fix is proven with simulated German, French and Russian layouts.</li>
+</ul>
+<h2>Choices to check</h2>
+<ol>
+<li>Print… is gone; Cmd+P is Export as PDF… (honest name, same PDF panel). Finder's Print still makes a PDF.</li>
+<li>A non-UTF-8 file over 512 MB is refused with a plain message, rather than risking the Mac's memory.</li>
+<li>The "Opening files" encoding still applies to your own files; only QuickEdit's autosave and Duplicate copies use their saved tag first.</li>
+<li>Save As of an untitled large text suggests UTF-8 without the fit check, to keep the panel fast.</li>
+<li>Out-of-range relative jumps in Select Line (like +30 near the end) keep the old message.</li>
+</ol>
+<h2>Follow-ups added</h2>
+<ul>
+<li>A Shift+punctuation shortcut saved by 1.2.x is not flagged as a clash with a new recording of the same keys.</li>
+<li>Settings' dim colours do not yet strengthen under Increase Contrast (the gutter and map do).</li>
+</ul>
+</div>
+</body></html>
