@@ -1,5 +1,23 @@
 import AppKit
 
+/// How the keyboard types. A key press is read through `character`, and a
+/// menu's key equivalent (spelled for US) is matched on this layout through
+/// `spelling`. The system layout is the default; tests inject a fake one.
+struct KeyLayout {
+    /// The character `event`'s key gives with `modifiers` applied (only Command
+    /// and Shift are passed in). Nil when the layout gives none.
+    var character: (NSEvent, NSEvent.ModifierFlags) -> String?
+    /// The key on this layout that a US-spelled key equivalent is typed on.
+    var spelling: (String) -> String
+
+    nonisolated(unsafe) static let system = KeyLayout(
+        character: { event, modifiers in event.characters(byApplyingModifiers: modifiers) },
+        spelling: { $0 })
+
+    /// The layout key presses are read and matched with. Only tests change it.
+    nonisolated(unsafe) static var current = KeyLayout.system
+}
+
 /// One key equivalent: a key as AppKit menus spell it, plus modifiers.
 /// An empty key means "no shortcut".
 struct KeyShortcut: Hashable, Sendable {
@@ -30,26 +48,17 @@ struct KeyShortcut: Hashable, Sendable {
 
     // MARK: One spelling per key press
 
-    /// US-keyboard shifted characters and the key they are typed on. AppKit
-    /// matches ":" + Cmd and ";" + Shift+Cmd to the same key press, so
-    /// comparisons use the base key plus Shift.
-    static let shiftedToBase: [Character: Character] = [
-        "~": "`", "!": "1", "@": "2", "#": "3", "$": "4", "%": "5", "^": "6", "&": "7", "*": "8",
-        "(": "9", ")": "0", "_": "-", "+": "=", "{": "[", "}": "]", "|": "\\", ":": ";", "\"": "'",
-        "<": ",", ">": ".", "?": "/",
-    ]
-
-    /// The same key press, spelled as a lower-case base key plus Shift.
+    /// The one form every comparison, the display and the saved value use.
+    /// The key is what the current layout types on the key (AZERTY's "1" key
+    /// is "&"); an upper-case letter is its lower case plus Shift. Shift on a
+    /// punctuation key is not here: the recorder has already put the shifted
+    /// character in the key (";" with Shift is ":" on US).
     var normalized: KeyShortcut {
-        guard key.count == 1, let char = key.first else { return self }
-        if let base = Self.shiftedToBase[char] {
-            return KeyShortcut(String(base), modifiers.union(.shift))
+        let spelled = KeyLayout.current.spelling(key)
+        if spelled.count == 1, let char = spelled.first, char.isLetter, spelled != spelled.lowercased() {
+            return KeyShortcut(spelled.lowercased(), modifiers.union(.shift))
         }
-        let lower = key.lowercased()
-        if lower != key, char.isLetter {
-            return KeyShortcut(lower, modifiers.union(.shift))
-        }
-        return self
+        return KeyShortcut(spelled, modifiers)
     }
 
     /// True when both mean the same key press.
@@ -77,36 +86,20 @@ struct KeyShortcut: Hashable, Sendable {
         UInt32(NSPageUpFunctionKey): "\u{21DE}", UInt32(NSPageDownFunctionKey): "\u{21DF}",
     ]
 
-    private static let baseToShifted: [Character: Character] = {
-        var map: [Character: Character] = [:]
-        for (shifted, base) in shiftedToBase where !base.isNumber { map[base] = shifted }
-        return map
-    }()
-
-    /// The modifier symbols, then the key. Shift on a punctuation key
-    /// shows the shifted character instead ("⌘:" for Shift+Cmd+;).
+    /// The modifier symbols, then the key, as the menu bar shows them.
     var display: String {
         guard !isNone else { return "" }
         let shortcut = normalized
-        var mods = shortcut.modifiers
-        var keyText: String
-        if mods.contains(.shift), let char = shortcut.key.first, let shifted = Self.baseToShifted[char] {
-            keyText = String(shifted)
-            mods.remove(.shift)
-        } else if let scalar = shortcut.key.unicodeScalars.first, shortcut.key.unicodeScalars.count == 1,
-                  let name = Self.keyNames[scalar.value] {
+        let keyText: String
+        if let scalar = shortcut.key.unicodeScalars.first, shortcut.key.unicodeScalars.count == 1,
+           let name = Self.keyNames[scalar.value] {
             keyText = name
         } else if shortcut.isFunctionKey, let scalar = shortcut.key.unicodeScalars.first {
             keyText = "F\(Int(scalar.value) - Int(NSF1FunctionKey) + 1)"
         } else {
             keyText = shortcut.key.uppercased()
         }
-        var text = ""
-        if mods.contains(.control) { text += "\u{2303}" }
-        if mods.contains(.option) { text += "\u{2325}" }
-        if mods.contains(.shift) { text += "\u{21E7}" }
-        if mods.contains(.command) { text += "\u{2318}" }
-        return text + keyText
+        return Self.display(modifiers: shortcut.modifiers) + keyText
     }
 
     /// Modifier symbols only, for the keys held while recording.
@@ -161,12 +154,32 @@ final class MenuCommand: NSObject, Sendable {
 /// because AppKit applies them over the item's own key equivalent.
 @MainActor
 enum Shortcuts {
-    /// Keys macOS keeps for itself; QuickEdit never sees them.
+    /// Keys macOS keeps for itself; QuickEdit never sees them. Each is matched
+    /// with and without Shift (Shift+Cmd+Tab is the same key as Cmd+Tab for
+    /// this), so the entries are the press without Shift. Help search is
+    /// Shift+Cmd+/, which on US is typed "?" with Cmd.
     static let systemReserved: [KeyShortcut] = [
         KeyShortcut("\t", [.command]),
         KeyShortcut(" ", [.command]),
         KeyShortcut("\u{1B}", [.command, .option]),
+        KeyShortcut("`", [.command]),
+        KeyShortcut("/", [.command]),
+        KeyShortcut("?", [.command]),
+        KeyShortcut(String(Character(UnicodeScalar(UInt32(NSLeftArrowFunctionKey))!)), [.control]),
+        KeyShortcut(String(Character(UnicodeScalar(UInt32(NSRightArrowFunctionKey))!)), [.control]),
+        KeyShortcut(String(Character(UnicodeScalar(UInt32(NSUpArrowFunctionKey))!)), [.control]),
+        KeyShortcut(String(Character(UnicodeScalar(UInt32(NSDownArrowFunctionKey))!)), [.control]),
     ]
+
+    /// True when macOS keeps `shortcut`, with or without Shift.
+    static func isSystemReserved(_ shortcut: KeyShortcut) -> Bool {
+        let pressed = shortcut.normalized
+        return systemReserved.contains { entry in
+            let kept = entry.normalized
+            return kept.key == pressed.key
+                && kept.modifiers.subtracting(.shift) == pressed.modifiers.subtracting(.shift)
+        }
+    }
 
     /// Standard text-editing keys (macOS's StandardKeyBinding.dict and
     /// NSTextView's own Cmd and Option keys): a menu shortcut on one of
@@ -327,6 +340,8 @@ enum Shortcuts {
         case textEditing(KeyShortcut, action: String)
         /// Needs Cmd or Ctrl, unless it is a function key.
         case needsModifier
+        /// No character: a dead key (Cmd+^ on German).
+        case noKey
 
         /// The message under the table (wording from docs/mockups/M9-keyboard.html).
         var message: String {
@@ -339,6 +354,8 @@ enum Shortcuts {
                 "\(shortcut.display) is the text-editing key for \u{201C}\(action)\u{201D}."
             case .needsModifier:
                 "A shortcut needs \u{2318} or \u{2303}, unless it is a function key."
+            case .noKey:
+                "That key can't be a shortcut."
             }
         }
 
@@ -346,7 +363,7 @@ enum Shortcuts {
         var keysText: String? {
             switch self {
             case let .clash(shortcut, _, _), let .system(shortcut), let .textEditing(shortcut, _): shortcut.display
-            case .needsModifier: nil
+            case .needsModifier, .noKey: nil
             }
         }
     }
@@ -355,7 +372,8 @@ enum Shortcuts {
     /// item in `menu` with a key counts, including the ones AppKit adds
     /// (Close All, Emoji & Symbols), so a clash names the real item.
     static func refusal(for shortcut: KeyShortcut, command: MenuCommand, in menu: NSMenu?) -> Refusal? {
-        if Self.systemReserved.contains(where: { $0.matches(shortcut) }) { return .system(shortcut.normalized) }
+        if shortcut.isNone { return .noKey }
+        if Self.isSystemReserved(shortcut) { return .system(shortcut.normalized) }
         if let action = textEditingAction(for: shortcut) { return .textEditing(shortcut.normalized, action: action) }
         if !shortcut.hasCommandOrControl && !shortcut.isFunctionKey { return .needsModifier }
         return clash(for: shortcut, command: command, in: menu)

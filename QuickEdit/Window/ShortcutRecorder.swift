@@ -41,30 +41,46 @@ final class ShortcutRecorder {
 
     /// The outcome of `event`, or nil for an event that means nothing here
     /// (a key with no character, such as a bare Fn).
+    /// The outcome of `event`, or nil for an event that means nothing here
+    /// (a key with no character, such as a bare Fn). The key is read the way
+    /// AppKit matches a menu: the character the layout types with Cmd applied
+    /// (so Cmd++ on German is "+", and Cmd+S on Russian is "s"). A letter
+    /// keeps Shift in the modifiers. On another key, Shift changes the
+    /// character the layout gives, so it is in the key and Shift is dropped
+    /// (Shift+Cmd+; on US is ":" with Cmd). A dead key gives an empty
+    /// candidate, which is refused with a message.
     static func outcome(for event: NSEvent) -> Outcome? {
         let modifiers = event.modifierFlags.intersection(KeyShortcut.modifierMask)
         if event.type == .flagsChanged { return .modifiers(modifiers) }
         guard event.type == .keyDown else { return nil }
-        let key: String
+        var key: String
+        var flags = modifiers
         if let named = keyCodeKeys[event.keyCode] {
             key = named
         } else if let ignoring = event.charactersIgnoringModifiers, ignoring.unicodeScalars.count == 1,
                   let scalar = ignoring.unicodeScalars.first, (0xF700...0xF8FF).contains(scalar.value) {
             // F1 to F35 and the other function keys, as AppKit menus spell them.
             key = ignoring
-        } else if let base = event.characters(byApplyingModifiers: []), !base.isEmpty {
-            // The key as typed with no modifiers, so Shift+Cmd+; is ";" plus
-            // Shift and Option+Cmd+A is "a" plus Option.
-            key = base.lowercased()
         } else {
-            return nil
+            let layout = KeyLayout.current
+            guard let typed = layout.character(event, [.command]) ?? event.charactersIgnoringModifiers else {
+                return nil
+            }
+            if typed.isEmpty { return .candidate(.empty) }
+            key = typed.lowercased()
+            let isLetter = typed.count == 1 && typed.first?.isLetter == true
+            if flags.contains(.shift), !isLetter,
+               let shifted = layout.character(event, [.command, .shift]), !shifted.isEmpty, shifted != typed {
+                key = shifted
+                flags.remove(.shift)
+            }
         }
         guard key.unicodeScalars.count == 1 else { return nil }
-        if modifiers.isEmpty {
+        if flags.isEmpty {
             if key == "\u{1B}" { return .cancel }
             if key == "\u{08}" || key == functionKey(NSDeleteFunctionKey) { return .remove }
         }
-        return .candidate(KeyShortcut(key, modifiers))
+        return .candidate(KeyShortcut(key, flags))
     }
 
     /// Called with each outcome while recording.

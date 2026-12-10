@@ -15,12 +15,16 @@ final class ShortcutTests: XCTestCase {
 
     override func setUp() async throws {
         saved = SavedSettings()
+        // Every key press is read through a fake US layout, so no test depends
+        // on the keyboard layout of the machine running it.
+        KeyLayout.current = .usFake
     }
 
     override func tearDown() async throws {
         for controller in controllers { controller.window?.close() }
         controllers = []
         saved.restore()
+        KeyLayout.current = .system
     }
 
     private func command(_ id: String, in menu: NSMenu) throws -> (NSMenuItem, MenuCommand) {
@@ -283,7 +287,13 @@ final class ShortcutTests: XCTestCase {
         XCTAssertEqual(inSubmenu?.message,
                        "\u{2318}F is already used by \u{201C}Find\u{2026}\u{201D} in the Edit > Find menu.")
         // Shift+Cmd+; is the same key press as Show Spelling and Grammar's Cmd+:.
-        let shifted = Shortcuts.refusal(for: KeyShortcut(";", [.command, .shift]), command: save, in: menu)
+        // (Changed on purpose: the press is read through the layout now, so the
+        // recorder gives ":" with Cmd for Shift+Cmd+; on US.)
+        guard case let .candidate(colon)? = ShortcutRecorder.outcome(for: try key(41, ";", [.command, .shift])) else {
+            return XCTFail("Shift+Cmd+; was not recorded")
+        }
+        XCTAssertEqual(colon, KeyShortcut(":", [.command]))
+        let shifted = Shortcuts.refusal(for: colon, command: save, in: menu)
         XCTAssertEqual(shifted?.message, "\u{2318}: is already used by \u{201C}Show Spelling and Grammar\u{201D} "
                        + "in the Edit > Spelling and Grammar menu.")
         // Its own key is no clash.
@@ -333,8 +343,10 @@ final class ShortcutTests: XCTestCase {
     func testDisplayNamesMatchTheMenuBar() {
         XCTAssertEqual(KeyShortcut("y", [.command, .shift]).display, "\u{21E7}\u{2318}Y")
         XCTAssertEqual(KeyShortcut(":", [.command]).display, "\u{2318}:")
-        XCTAssertEqual(KeyShortcut(";", [.command, .shift]).display, "\u{2318}:")
-        XCTAssertEqual(KeyShortcut(".", [.command, .shift]).display, "\u{2318}>")
+        // (Changed on purpose: no US table, so Shift on ";" shows Shift, as the menu bar does.)
+        XCTAssertEqual(KeyShortcut(";", [.command, .shift]).display, "\u{21E7}\u{2318};")
+        // (Changed on purpose with the ";" line above: Shift shows as Shift.)
+        XCTAssertEqual(KeyShortcut(".", [.command, .shift]).display, "\u{21E7}\u{2318}.")
         XCTAssertEqual(KeyShortcut("\u{1B}", [.option]).display, "\u{2325}\u{238B}")
         XCTAssertEqual(KeyShortcut("f", [.command, .control]).display, "\u{2303}\u{2318}F")
         XCTAssertEqual(KeyShortcut("1", [.command, .shift]).display, "\u{21E7}\u{2318}1")
@@ -667,6 +679,127 @@ final class ShortcutTests: XCTestCase {
         XCTAssertEqual(KeyShortcut(of: newTabItem), KeyShortcut("t"))
         XCTAssertEqual(KeyShortcut(of: printItem), KeyShortcut("p"))
     }
+
+    // MARK: 8. Keyboard layouts (German, AZERTY, Russian, dead keys)
+
+    func testGermanPlusRecordsAsCmdPlusAndFiresThere() throws {
+        KeyLayout.current = .german
+        let menu = MainMenu.build()
+        let (saveItem, save) = try command("file.save", in: menu)
+        guard case let .candidate(plus)? = ShortcutRecorder.outcome(for: try key(30, "+", [.command])) else {
+            return XCTFail("Cmd++ was not recorded")
+        }
+        XCTAssertEqual(plus, KeyShortcut("+", [.command]))
+        XCTAssertEqual(plus.display, "\u{2318}+")
+        XCTAssertNil(Shortcuts.refusal(for: plus, command: save, in: menu))
+        Shortcuts.set(plus, for: save, applyingTo: menu)
+        // The menu item now holds the key AppKit matches for that same press.
+        XCTAssertEqual(KeyShortcut(of: saveItem), plus)
+    }
+
+    func testGermanHashIsNotShiftCmd3() throws {
+        KeyLayout.current = .german
+        guard case let .candidate(hash)? = ShortcutRecorder.outcome(for: try key(42, "#", [.command])) else {
+            return XCTFail("Cmd+# was not recorded")
+        }
+        XCTAssertEqual(hash, KeyShortcut("#", [.command]))
+        XCTAssertNotEqual(hash, KeyShortcut("3", [.command, .shift]))
+        XCTAssertEqual(hash.display, "\u{2318}#")
+    }
+
+    func testAZERTYCmdAmpersandClashesWithTab1() throws {
+        KeyLayout.current = .azerty
+        let menu = MainMenu.build()
+        let (_, save) = try command("file.save", in: menu)
+        let (_, tab1) = try command("window.tab1", in: menu)
+        guard case let .candidate(ampersand)? = ShortcutRecorder.outcome(for: try key(18, "&", [.command])) else {
+            return XCTFail("Cmd+& was not recorded")
+        }
+        XCTAssertEqual(ampersand, KeyShortcut("&", [.command]))
+        let name = try XCTUnwrap(tab1.name.components(separatedBy: " \u{203A} ").last)
+        XCTAssertEqual(Shortcuts.refusal(for: ampersand, command: save, in: menu)?.message,
+                       "\u{2318}& is already used by \u{201C}\(name)\u{201D} in the Window menu.")
+    }
+
+    func testRussianCmdSKeyRecordsSAndClashesWithSave() throws {
+        KeyLayout.current = .russian
+        let menu = MainMenu.build()
+        let (_, open) = try command("file.open", in: menu)
+        guard case let .candidate(s)? = ShortcutRecorder.outcome(for: try key(1, "ы", [.command])) else {
+            return XCTFail("Cmd+S-key was not recorded")
+        }
+        XCTAssertEqual(s, KeyShortcut("s", [.command]))
+        XCTAssertEqual(Shortcuts.refusal(for: s, command: open, in: menu)?.message,
+                       "\u{2318}S is already used by \u{201C}Save\u{201D} in the File menu.")
+    }
+
+    func testShiftCmdTabCmdBacktickShiftCmdSlashAndCtrlArrowsAreRefused() throws {
+        let menu = MainMenu.build()
+        let (_, save) = try command("file.save", in: menu)
+        guard case let .candidate(shiftTab)? = ShortcutRecorder.outcome(for: try key(48, "\t", [.command, .shift])),
+              case let .candidate(backtick)? = ShortcutRecorder.outcome(for: try key(50, "`", [.command])),
+              case let .candidate(shiftSlash)? = ShortcutRecorder.outcome(for: try key(44, "?", [.command, .shift]))
+        else { return XCTFail("the presses were not recorded") }
+        XCTAssertEqual(Shortcuts.refusal(for: shiftTab, command: save, in: menu), .system(shiftTab))
+        XCTAssertEqual(Shortcuts.refusal(for: backtick, command: save, in: menu), .system(backtick))
+        XCTAssertEqual(Shortcuts.refusal(for: shiftSlash, command: save, in: menu), .system(shiftSlash))
+        for arrow in [NSLeftArrowFunctionKey, NSRightArrowFunctionKey, NSUpArrowFunctionKey, NSDownArrowFunctionKey] {
+            let shortcut = KeyShortcut(String(Character(UnicodeScalar(UInt32(arrow))!)), [.control])
+            XCTAssertEqual(Shortcuts.refusal(for: shortcut, command: save, in: menu), .system(shortcut))
+        }
+    }
+
+    func testDeadKeyGivesTheMessageAndKeepsRecording() throws {
+        KeyLayout.current = .german
+        let menu = MainMenu.build()
+        let (_, save) = try command("file.save", in: menu)
+        guard case let .candidate(dead)? = ShortcutRecorder.outcome(for: try key(33, "^", [.command])) else {
+            return XCTFail("a dead key gave no outcome, so it would be swallowed silently")
+        }
+        XCTAssertTrue(dead.isNone)
+        XCTAssertEqual(Shortcuts.refusal(for: dead, command: save, in: menu)?.message, "That key can't be a shortcut.")
+        let tab = makeTab(menu)
+        tab.startRecording("file.save")
+        tab.handle(.candidate(dead))
+        XCTAssertTrue(tab.isRecording)
+        XCTAssertEqual(tab.refusal?.message, "That key can't be a shortcut.")
+        tab.endRecording()
+    }
+
+    /// Shortcuts saved before this change (the base key with Shift, and
+    /// German Cmd+= saved as "=" with Shift) still load and reach the menu.
+    func testShortcutsSavedByAnOlderVersionStillLoad() throws {
+        let cmdShift = Int(NSEvent.ModifierFlags([.command, .shift]).rawValue)
+        saved.store.set(["file.save": ["key": ";", "modifiers": cmdShift],
+                         "file.open": ["key": "=", "modifiers": cmdShift]],
+                        forKey: Defaults.keyboardShortcutsKey)
+        let menu = MainMenu.build()
+        XCTAssertEqual(KeyShortcut(of: try command("file.save", in: menu).0), KeyShortcut(";", [.command, .shift]))
+        XCTAssertEqual(KeyShortcut(of: try command("file.open", in: menu).0), KeyShortcut("=", [.command, .shift]))
+    }
+}
+
+/// Fake keyboard layouts for the tests. Each key is keyed by its hardware key
+/// code and gives (plain, shifted): the character with Cmd, and with Cmd+Shift.
+private extension KeyLayout {
+    static func fake(_ keys: [UInt16: (String, String)], spelling: [String: String] = [:]) -> KeyLayout {
+        KeyLayout(character: { event, modifiers in
+            guard let pair = keys[event.keyCode] else { return nil }
+            return modifiers.contains(.shift) ? pair.1 : pair.0
+        }, spelling: { spelling[$0] ?? $0 })
+    }
+
+    /// US: the keys the tests press (kVK_ANSI_*).
+    nonisolated(unsafe) static let usFake = fake([
+        0: ("a", "A"), 1: ("s", "S"), 16: ("y", "Y"), 18: ("1", "!"), 24: ("=", "+"), 41: (";", ":"),
+        42: ("\\", "|"), 44: ("/", "?"), 50: ("`", "~"),
+    ])
+    /// German: "+" is unshifted on the key US types "=" on; "#" is unshifted; "^" is a dead key.
+    nonisolated(unsafe) static let german = fake([0: ("a", "A"), 30: ("+", "*"), 33: ("", "\u{00B0}"), 42: ("#", "'")])
+    /// AZERTY: the 1 key types "&" unshifted, and the US spelling "1" is typed there.
+    nonisolated(unsafe) static let azerty = fake([18: ("&", "1")], spelling: ["1": "&"])
+    /// Russian: the S key types "ы", and a Cmd shortcut reads the Latin "s".
+    nonisolated(unsafe) static let russian = fake([1: ("s", "S")])
 }
 
 /// Stands in for every menu action while a key event goes through a menu.
