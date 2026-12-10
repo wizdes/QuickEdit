@@ -131,13 +131,32 @@ final class TextDocument: NSDocument {
         case none, automatic, encoding(String.Encoding)
     }
 
-    /// The `preferred` encoding for a decode of this file.
-    private nonisolated func preferredEncoding() -> String.Encoding? {
+    /// The `preferred` encoding for a decode of this file. Without an Open
+    /// panel choice, the `PlainTextEncoding` default applies, except to
+    /// QuickEdit's own files (see `isOwnFile`): those keep their tag.
+    private nonisolated func preferredEncoding(for url: URL?) -> String.Encoding? {
         switch state.withLock({ $0.openChoice }) {
-        case .none: Self.defaultOpenEncoding()
-        case .automatic: nil
-        case .encoding(let chosen): chosen
+        case .none:
+            if let url, Self.isOwnFile(url) { return nil }
+            return Self.defaultOpenEncoding()
+        case .automatic: return nil
+        case .encoding(let chosen): return chosen
         }
+    }
+
+    /// AppKit's autosave folder and the folder Duplicate writes its copy
+    /// into, both under the app's container. Autosaved copies and Duplicate
+    /// copies are written in the encoding the document had, and tagged, so
+    /// the tag must decide when they are read back (data loss otherwise).
+    /// Only these folders count: the container's temporary folder also holds
+    /// other files, which the default still applies to.
+    nonisolated static func isOwnFile(_ url: URL) -> Bool {
+        let path = url.resolvingSymlinksInPath().standardizedFileURL.path
+        let ownFolders = [
+            URL(fileURLWithPath: NSHomeDirectory(), isDirectory: true).appendingPathComponent("Library/Autosave Information"),
+            URL(fileURLWithPath: NSTemporaryDirectory(), isDirectory: true).appendingPathComponent("Autosave Information"),
+        ]
+        return ownFolders.contains { path.hasPrefix($0.resolvingSymlinksInPath().standardizedFileURL.path + "/") }
     }
 
     #if DEBUG
@@ -357,9 +376,7 @@ final class TextDocument: NSDocument {
 
     /// The `PlainTextEncoding` default: nil means Automatic.
     nonisolated static func defaultOpenEncoding() -> String.Encoding? {
-        let raw = (Defaults.store.object(forKey: DefaultsKey.plainTextEncoding.rawValue) as? NSNumber)?.intValue
-            ?? Defaults.noStringEncoding
-        return raw == Defaults.noStringEncoding ? nil : String.Encoding(rawValue: UInt(raw))
+        Defaults.encoding(.plainTextEncoding)
     }
 
     /// Reads the file itself (not through `read(from data:)`) so decoding can
@@ -390,7 +407,7 @@ final class TextDocument: NSDocument {
             if let clone { data = try Data(contentsOf: clone.file, options: .mappedIfSafe) }
         }
         // UTF-8 stays as the mapped bytes until the storage copies it (M8, V3).
-        let content = try decodeContent(data, url: url, attributesOf: clone?.file, preferred: preferredEncoding())
+        let content = try decodeContent(data, url: url, attributesOf: clone?.file, preferred: preferredEncoding(for: url))
         Signposts.mark(.decodeEnd)
         load(content)
         #if DEBUG
@@ -616,7 +633,7 @@ final class TextDocument: NSDocument {
         if data == undecodableOnDisk { return }
         let decoded: DecodedText
         do {
-            decoded = try decode(data, url: url, preferred: preferredEncoding())
+            decoded = try decode(data, url: url, preferred: preferredEncoding(for: url))
         } catch {
             undecodableOnDisk = data
             fileModificationDate = onDisk
@@ -656,7 +673,7 @@ final class TextDocument: NSDocument {
     /// A disk that cannot clone gives no clone: the file itself is read,
     /// and it always counts as changed.
     private func reloadLargeFile(_ url: URL, clone: LargeFileOriginal?, onDisk: Date?, job: ReloadJob) {
-        let preferred = preferredEncoding()
+        let preferred = preferredEncoding(for: url)
         let shown = state.withLock { $0.original }
         nonisolated(unsafe) let undecodable = undecodableClone
         nonisolated(unsafe) let document = self
@@ -1060,11 +1077,9 @@ final class TextDocument: NSDocument {
     /// The encoding a new save suggests: `PlainTextEncodingForWrite` when it
     /// is set and holds the text, else UTF-8 (Document.m:368-379).
     func suggestedSaveEncoding() -> String.Encoding {
-        let raw = (Defaults.store.object(forKey: DefaultsKey.plainTextEncodingForWrite.rawValue) as? NSNumber)?.intValue
-            ?? Defaults.noStringEncoding
-        if raw != Defaults.noStringEncoding {
-            let chosen = String.Encoding(rawValue: UInt(raw))
-            if chosen != .utf16, chosen != .utf8, textStorage.string.canBeConverted(to: chosen) { return chosen }
+        if let chosen = Defaults.encoding(.plainTextEncodingForWrite),
+           chosen != .utf16, chosen != .utf8, textStorage.string.canBeConverted(to: chosen) {
+            return chosen
         }
         return .utf8
     }
