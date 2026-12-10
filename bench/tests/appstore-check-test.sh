@@ -46,6 +46,7 @@ make_bin() { # make_bin NAME TEXT
 make_bin selector '_setMenuName:'
 make_bin hook '-QETestExposeSelection'
 make_bin textedit 'TextEdit'
+make_bin appkitname 'NSControlTextEditingDelegate'
 
 # Fake codesign: with QE_FAKE_AUTHORITY set, `codesign -dvv` reports a store
 # signature; everything else goes to the real codesign.
@@ -183,6 +184,15 @@ if [ "$status" -eq 0 ] && grep -q '^WARN: .*TextEdit' <<<"$out"; then
     pass "TextEdit in the executable is a WARN and exits 0"
 else
     fail "TextEdit case (exit $status): $(tail -3 <<<"$out")"
+fi
+
+# 6b. AppKit names that contain the letters (NSControlTextEditingDelegate) are not a WARN.
+reset_fixture; BIN_SRC="$WORK/appkitname-bin"
+app="$(make_app appkitname)"; run_check "$app"
+if [ "$status" -eq 0 ] && ! grep -q '^WARN: .*TextEdit' <<<"$out"; then
+    pass "NSControlTextEditingDelegate is not a TextEdit WARN"
+else
+    fail "AppKit name case (exit $status): $(tail -3 <<<"$out")"
 fi
 
 # 7. PrivacyInfo.xcprivacy must be present.

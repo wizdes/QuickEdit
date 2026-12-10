@@ -149,7 +149,9 @@ else
 fi
 
 # 6. "TextEdit" in the executable or resources is a WARN for now, not a failure.
-if grep -a -q -F 'TextEdit' "$binary" 2>/dev/null || grep -rq -F 'TextEdit' "$resources" 2>/dev/null; then
+# Whole word only: AppKit names such as NSControlTextEditingDelegate are fine.
+textedit_word='(^|[^A-Za-z])TextEdit([^A-Za-z]|$)'
+if grep -a -q -E "$textedit_word" "$binary" 2>/dev/null || grep -rq -a -E "$textedit_word" "$resources" 2>/dev/null; then
     warn "the string \"TextEdit\" appears in the executable or Resources"
 fi
 [ -f "$TEST_HOOKS_SOURCE" ] || fail "TestHooks.swift not found at $TEST_HOOKS_SOURCE"
