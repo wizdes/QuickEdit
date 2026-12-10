@@ -206,8 +206,20 @@ final class MainMenuTests: XCTestCase {
         window.makeKeyAndOrderFront(nil)
         let file = try menu("File", in: try XCTUnwrap(NSApp.mainMenu))
         file.update()
-        let titles = file.items.map(\.title)
+        // Opening the menu runs its delegate (ShareMenuValidator), which
+        // hides QuickEdit's own item when AppKit's is there.
+        file.delegate?.menuNeedsUpdate?(file)
+        let titles = file.items.filter { !$0.isHidden }.map(\.title)
         XCTAssertEqual(titles.filter { $0.hasPrefix("Revert") }.count, 1, "File menu: \(titles)")
+    }
+
+    /// With no AppKit Revert To (no document in front), QuickEdit's own
+    /// Revert to Saved stays visible.
+    func testOwnRevertShowsWithoutAppKitRevert() throws {
+        let file = try menu("File", in: MainMenu.build())
+        ShareMenuValidator.hideOwnRevertWhenAppKitHasOne(in: file)
+        let own = try XCTUnwrap(file.items.first { $0.title == "Revert to Saved" })
+        XCTAssertFalse(own.isHidden)
     }
 
     /// Help has QuickEdit Help, which opens the project page. The test does

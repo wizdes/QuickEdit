@@ -326,6 +326,17 @@ final class ShareMenuValidator: NSObject, NSMenuDelegate {
         Self.shareItem(in: menu)?.isEnabled = Self.canShare(frontDocument)
         let close = menu.items.first { ($0.representedObject as? MenuCommand)?.id == "file.close" }
         close?.title = TabCommands.closeTitle(for: closeTarget())
+        Self.hideOwnRevertWhenAppKitHasOne(in: menu)
+    }
+
+    /// AppKit adds its own "Revert To" submenu while a document is in front
+    /// (autosavesInPlace). Then QuickEdit's "Revert to Saved" hides, so the
+    /// File menu shows one Revert (App Store audit 2026-12-09). With no
+    /// AppKit item, ours shows, so there is always one.
+    static func hideOwnRevertWhenAppKitHasOne(in menu: NSMenu) {
+        guard let own = menu.items.first(where: { ($0.representedObject as? MenuCommand)?.id == "file.revert" }) else { return }
+        let appKitRevert = menu.items.contains { $0 !== own && $0.title.hasPrefix("Revert") && $0.submenu != nil }
+        own.isHidden = appKitRevert
     }
 }
 
