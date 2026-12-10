@@ -60,14 +60,14 @@ final class SettingsTests: XCTestCase {
         XCTAssertTrue(try XCTUnwrap(controller.widthField).isDescendant(of: newDocument))
         XCTAssertTrue(try XCTUnwrap(controller.heightField).isDescendant(of: newDocument))
         XCTAssertTrue(try XCTUnwrap(controller.changeFontButton).isDescendant(of: newDocument))
-        XCTAssertEqual(controller.changeFontButton?.title, "Change...")
+        XCTAssertEqual(controller.changeFontButton?.title, "Change\u{2026}")
         XCTAssertTrue(try XCTUnwrap(controller.openEncodingPopUp).isDescendant(of: openAndSave))
         XCTAssertTrue(try XCTUnwrap(controller.saveEncodingPopUp).isDescendant(of: openAndSave))
         XCTAssertEqual(controller.restoreButton?.title, "Restore All Defaults")
 
         let labels = allLabels(in: newDocument) + allLabels(in: openAndSave)
         for text in ["Format", "Window Size", "Width:", "characters", "Height:", "lines", "Font",
-                     "Plain text font:", "Options", "When Saving a File:", "Plain Text File Encoding",
+                     "Plain text font:", "Options", "When Saving a File", "Plain Text File Encoding",
                      "Opening files:", "Saving files:"] {
             XCTAssertTrue(labels.contains(text), "missing label \(text)")
         }
@@ -230,7 +230,7 @@ final class SettingsTests: XCTestCase {
         XCTAssertEqual(controller.validModesForFontPanel(NSFontPanel.shared), [.face, .size, .collection])
     }
 
-    func testRestoreAllDefaultsResetsEveryKey() throws {
+    func testRestoreAllDefaultsResetsEveryKey() async throws {
         let controller = makeController()
         NSFont.setUserFixedPitch(nil)
         let systemFont = try XCTUnwrap(NSFont.userFixedPitchFont(ofSize: 0))
@@ -257,8 +257,13 @@ final class SettingsTests: XCTestCase {
         // All but the hidden app-centric key were changed above.
         XCTAssertEqual(Set(changed.keys), Set(DefaultsKey.allCases.map(\.rawValue)).subtracting([DefaultsKey.encodings.rawValue]))
 
-        let restore = try XCTUnwrap(controller.restoreButton)
-        restore.performClick(nil)
+        _ = try XCTUnwrap(controller.restoreButton)
+        // Restore All now asks first; the test answers Restore (the sheet is
+        // a stand-in) and awaits the reset, since the answer is async.
+        let original = SettingsWindowController.confirmRestore
+        SettingsWindowController.confirmRestore = { _, _ in .alertFirstButtonReturn }
+        defer { SettingsWindowController.confirmRestore = original }
+        await controller.confirmRestoreAllDefaults()
 
         for (key, value) in registered {
             XCTAssertTrue((Defaults.store.object(forKey: key) as AnyObject).isEqual(value),
