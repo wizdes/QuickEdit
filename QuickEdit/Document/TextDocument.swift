@@ -241,10 +241,12 @@ final class TextDocument: NSDocument {
     /// text counts as not blank, so a huge text never stalls a close.
     static let blankScanLimit = 1_048_576
 
-    /// No file yet, and the text is empty or only whitespace and line
-    /// ends (`CharacterSet.whitespacesAndNewlines`).
+    /// No file yet, the text is empty or only whitespace and line ends
+    /// (`CharacterSet.whitespacesAndNewlines`), and Undo holds no text to
+    /// bring back (D9: Cmd+A, Delete, Cmd+W must still ask).
     var isBlankUntitled: Bool {
-        guard fileURL == nil, textStorage.length <= Self.blankScanLimit else { return false }
+        guard fileURL == nil, undoManager?.canUndo != true,
+              textStorage.length <= Self.blankScanLimit else { return false }
         let string = textStorage.string as NSString
         return string.rangeOfCharacter(from: CharacterSet.whitespacesAndNewlines.inverted).location == NSNotFound
     }
@@ -327,6 +329,10 @@ final class TextDocument: NSDocument {
     /// substitutions, which work on the text as it is typed, and says so in
     /// its title. 50 MB is the M8 brief's starting point. Tests change it.
     nonisolated(unsafe) static var largeFileThreshold = 50 * 1024 * 1024
+
+    /// Counts the encoding checks of the text (tests: K7 must not copy a
+    /// large text on the main thread for the Save panel).
+    nonisolated(unsafe) static var fitChecks = 0
 
     /// The file this document was read from is over `largeFileThreshold`.
     var isLargeFile: Bool {
@@ -635,8 +641,9 @@ final class TextDocument: NSDocument {
         do {
             decoded = try decode(data, url: url, preferred: preferredEncoding(for: url))
         } catch {
+            // The date stays the old one, so a save asks about the other
+            // app's version (D4).
             undecodableOnDisk = data
-            fileModificationDate = onDisk
             alertPresenter.presentReloadError(self, error: error)
             return
         }
@@ -710,7 +717,6 @@ final class TextDocument: NSDocument {
                         document.reloadEnded(job)
                     case .failed(let error):
                         document.undecodableClone = clone
-                        document.fileModificationDate = onDisk
                         document.alertPresenter.presentReloadError(document, error: error)
                         document.reloadEnded(job)
                     case .changed(let content, let byteCount):
@@ -869,9 +875,16 @@ final class TextDocument: NSDocument {
         // when that would change its bytes (M3+M5 review row 3).
         let overwritesLossyFile = loadedLossily && url.standardizedFileURL == fileURL?.standardizedFileURL
             && saveOperation != .autosaveElsewhereOperation
+        let previousURL = fileURL?.standardizedFileURL
         let save = {
             self.state.withLock { $0.pendingWriteFormat = written }
             super.save(to: url, ofType: typeName, for: saveOperation) { error in
+                // Save As or Save To a new file: the new file is not the
+                // lossily read one, so the question is not asked again (X5).
+                if error == nil, saveOperation == .saveAsOperation || saveOperation == .saveToOperation,
+                   url.standardizedFileURL != previousURL {
+                    self.loadedLossily = false
+                }
                 if error == nil, let written {
                     // After a good Save or Save As the chosen encoding becomes
                     // the document's (Document.m:1232-1234). The xattr now
@@ -938,7 +951,7 @@ final class TextDocument: NSDocument {
                                     originalContentsURL absoluteOriginalContentsURL: URL?) throws {
         let format = state.withLock { $0.pendingWriteFormat ?? $0.format }
         if let original = try originalForCopy(url) { return try writeOriginal(original, to: url, as: format) }
-        try write(to: url, as: format)
+        try write(to: url, as: format, fallsBackToUTF8: saveOperation == .autosaveElsewhereOperation)
         // Still inside the save's file access (row 41): clone what was written.
         let large = state.withLock { $0.readByteCount > Self.largeFileThreshold }
         if large, Self.writesOwnFile(saveOperation) {
@@ -991,18 +1004,26 @@ final class TextDocument: NSDocument {
     /// copied here. Then the user can type again while the copy is encoded
     /// and written. The `com.apple.TextEncoding` xattr goes on the new file,
     /// as AppKit writes it for TextEdit (Document.m:1223-1224).
-    private nonisolated func write(to url: URL, as format: DecodedText.Format) throws {
+    /// `fallsBackToUTF8`: an autosave copy that the encoding cannot hold is
+    /// written as UTF-8 instead, so crash recovery still has the text (D5).
+    /// The document's own encoding is unchanged; only this copy differs.
+    private nonisolated func write(to url: URL, as format: DecodedText.Format, fallsBackToUTF8: Bool = false) throws {
         let text = String(textStorage.string) // an immutable copy, not the live NSString
         unblockUserInteraction()
         #if DEBUG
         Self.testHooks.withLock { $0.afterUnblock }?()
         #endif
+        var format = format
         let data: Data
         do {
             data = try PlainTextIO.encode(text, as: format)
         } catch {
-            throw CocoaError(.fileWriteInapplicableStringEncoding,
-                             userInfo: [NSStringEncodingErrorKey: format.encoding.rawValue, NSURLErrorKey: url])
+            guard fallsBackToUTF8, format.encoding != .utf8 else {
+                throw CocoaError(.fileWriteInapplicableStringEncoding,
+                                 userInfo: [NSStringEncodingErrorKey: format.encoding.rawValue, NSURLErrorKey: url])
+            }
+            format = .init(encoding: .utf8, hasBOM: false, lineEnding: format.lineEnding)
+            data = try PlainTextIO.encode(text, as: format)
         }
         try data.write(to: url, options: .atomic)
         writeEncodingAttribute(for: format, to: url)
@@ -1083,8 +1104,10 @@ final class TextDocument: NSDocument {
     /// The encoding a new save suggests: `PlainTextEncodingForWrite` when it
     /// is set and holds the text, else UTF-8 (Document.m:368-379).
     func suggestedSaveEncoding() -> String.Encoding {
+        // A large text is not checked (K7): UTF-8 holds any text.
+        if textStorage.length > Self.largeFileThreshold { return .utf8 }
         if let chosen = Defaults.encoding(.plainTextEncodingForWrite),
-           chosen != .utf16, chosen != .utf8, textStorage.string.canBeConverted(to: chosen) {
+           chosen != .utf16, chosen != .utf8, storedTextFits(chosen) {
             return chosen
         }
         return .utf8
@@ -1102,14 +1125,23 @@ final class TextDocument: NSDocument {
         if isTooLargeToEdit { return format.encoding }
         if fileURL == nil, !wasRead.load(ordering: .relaxed) { return suggestedSaveEncoding() }
         let current = format.encoding
-        return textStorage.string.canBeConverted(to: current) ? current : suggestedSaveEncoding()
+        // A large text is not checked (K7): the document keeps its encoding.
+        if textStorage.length > Self.largeFileThreshold { return current }
+        return storedTextFits(current) ? current : suggestedSaveEncoding()
+    }
+
+    /// Whether the stored text can be held in `encoding`, one check per call.
+    private func storedTextFits(_ encoding: String.Encoding) -> Bool {
+        Self.fitChecks += 1
+        // The storage's own NSString, not a bridged String copy (K7).
+        return (textStorage.string as NSString).canBeConverted(to: encoding.rawValue)
     }
 
     /// Turns off every item whose encoding cannot hold `text`, unless items x
     /// characters is 5,000,000 or more (too slow, Document.m:1306-1315).
     static func disableUnfitItems(in popUp: NSPopUpButton, text: String) {
         let length = (text as NSString).length
-        guard popUp.numberOfItems * length < 5_000_000 else { return }
+        guard length <= largeFileThreshold, popUp.numberOfItems * length < 5_000_000 else { return }
         for item in popUp.itemArray {
             guard let encoding = EncodingManager.encoding(of: item), !PlainTextIO.holdsAnyText(encoding) else { continue }
             item.isEnabled = text.canBeConverted(to: encoding)
@@ -1160,7 +1192,12 @@ final class TextDocument: NSDocument {
         PlainTextExtensionPanelDelegate.install(on: savePanel)
 
         applyExtensionChoice(checkbox.state == .on, to: savePanel)
-        if checkbox.state == .off {
+        if let fileURL, !fileURL.pathExtension.isEmpty {
+            // A file with an extension keeps it in the name (X9): Save As of
+            // README.md must not propose README.txt.
+            let name = (try? fileURL.resourceValues(forKeys: [.nameKey]).name) ?? fileURL.lastPathComponent
+            savePanel.nameFieldStringValue = name
+        } else if checkbox.state == .off {
             // NSDocument put ".txt" on the suggested name; show the bare name
             // instead, once, when the panel opens (Document.m:1291-1302).
             var name: String?
@@ -1683,7 +1720,7 @@ final class SheetAlertPresenter: DocumentAlertPresenter {
     static func lossyAlert() -> NSAlert {
         let alert = NSAlert()
         alert.messageText = "Are you sure you want to modify the document in place?"
-        alert.informativeText = "Modifying the document in place might cause you to lose some of the original formatting.  Would you like to duplicate the document first?"
+        alert.informativeText = "Some characters in this file could not be read. Saving will replace them permanently."
         alert.addButton(withTitle: "Duplicate")
         alert.addButton(withTitle: "Cancel")
         alert.addButton(withTitle: "Overwrite")

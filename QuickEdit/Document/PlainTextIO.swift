@@ -97,6 +97,11 @@ enum PlainTextIO {
         case unencodable(String.Encoding)
     }
 
+    /// Above this size a file that is not UTF-8 is refused, not decoded
+    /// (D7/X15): the decode would copy the whole file as a String. Set to
+    /// `TextDocument.defaultReadOnlyThreshold` (512 MiB); a seam for tests.
+    nonisolated(unsafe) static var nonUTF8Limit = 512 * 1024 * 1024
+
     static let utf8BOM: [UInt8] = [0xEF, 0xBB, 0xBF]
     static let utf16LEBOM: [UInt8] = [0xFF, 0xFE]
     static let utf16BEBOM: [UInt8] = [0xFE, 0xFF]
@@ -155,6 +160,14 @@ enum PlainTextIO {
     /// (+1,025 MB for a 1 GB file) next to the storage's own.
     static func decodeInPlace(_ data: Data, url: URL? = nil, preferred: String.Encoding? = nil,
                               fallback: String.Encoding = String.defaultCStringEncoding) throws -> DecodedContent {
+        // D7/X15: a large file that is not UTF-8 would be copied whole into a
+        // String; refuse it with a clear message instead.
+        if data.count > nonUTF8Limit, decodeInPlace(data, as: .utf8) == nil {
+            throw CocoaError(.fileReadUnknown, userInfo: [
+                NSLocalizedDescriptionKey: "This file is too large to open unless it is UTF-8 text.",
+                NSLocalizedRecoverySuggestionErrorKey: "QuickEdit opens files over 512 MB only when they are UTF-8.",
+            ])
+        }
         if let preferred {
             guard let decoded = decodeInPlace(data, as: preferred) else { throw Error.inapplicableEncoding(preferred) }
             return decoded

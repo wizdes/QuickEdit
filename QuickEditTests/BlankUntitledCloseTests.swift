@@ -75,6 +75,28 @@ final class BlankUntitledCloseTests: XCTestCase {
         XCTAssertFalse(replies.contains(true))
     }
 
+    /// Undo still holds real text (typed, then Cmd+A and Delete): the window
+    /// asks, as the text can come back with Undo.
+    /// Checks the decision only (`isBlankUntitled`), never canClose: a
+    /// canClose that asks presents a real save sheet and waits for it.
+    func testEmptiedUntitledWithUndoAsks() throws {
+        let (document, _) = try editedUntitled("")
+        let undo = try XCTUnwrap(document.undoManager)
+        undo.groupsByEvent = false
+        undo.beginUndoGrouping()
+        document.textStorage.replaceCharacters(in: NSRange(location: 0, length: 0), with: "real text")
+        undo.registerUndo(withTarget: document) { target in
+            target.textStorage.replaceCharacters(in: NSRange(location: 0, length: target.textStorage.length), with: "")
+        }
+        undo.endUndoGrouping()
+        document.textStorage.replaceCharacters(in: NSRange(location: 0, length: document.textStorage.length), with: " ")
+        XCTAssertTrue(undo.canUndo, "the test needs Undo to hold the typed text")
+        XCTAssertFalse(document.isBlankUntitled, "whitespace now, but Undo still holds text, so the window asks")
+        // Leave the document as the test found it: no undo left, no edit.
+        undo.removeAllActions()
+        document.updateChangeCount(.changeCleared)
+    }
+
     /// Only the first 1 MB is read: a longer text is not checked and asks,
     /// so a huge paste never stalls the close.
     func testOverTheScanLimitAsks() throws {

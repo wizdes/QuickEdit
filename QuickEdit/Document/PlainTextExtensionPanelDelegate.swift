@@ -1,5 +1,6 @@
 import AppKit
 import ObjectiveC
+import UniformTypeIdentifiers
 
 /// Makes the Save panel's "If no extension is provided, use ".txt"." checkbox
 /// do what it says.
@@ -30,8 +31,12 @@ final class PlainTextExtensionPanelDelegate: NSObject, NSOpenSavePanelDelegate {
 
     /// "name" becomes "name.txt" when `addsTxt` and the name has no
     /// extension; any other name is kept as typed.
+    /// A typed extension counts only when the system declares it ("notes.md"),
+    /// so "Meeting 3.5" and "notes 2026.12.09" get ".txt" (X10).
     nonisolated static func filename(_ name: String, addsTxt: Bool) -> String {
-        guard addsTxt, !name.isEmpty, (name as NSString).pathExtension.isEmpty else { return name }
+        guard addsTxt, !name.isEmpty else { return name }
+        let ext = (name as NSString).pathExtension
+        if !ext.isEmpty, let type = UTType(filenameExtension: ext), !type.isDynamic { return name }
         return name + ".txt"
     }
 
