@@ -823,9 +823,15 @@ final class TextDocument: NSDocument {
         [Self.plainTextType]
     }
 
+    /// "txt" names new files. A save in place keeps the file's own name:
+    /// with "txt" there, AppKit renamed a file whose extension it does not
+    /// know as plain text (app.conf became app.txt; App Store audit 2026-12-09).
     override nonisolated func fileNameExtension(forType typeName: String,
                                                 saveOperation: NSDocument.SaveOperationType) -> String? {
-        "txt"
+        switch saveOperation {
+        case .saveOperation, .autosaveInPlaceOperation: nil
+        default: "txt"
+        }
     }
 
     /// Every save, autosave included, starts here on the main thread.
