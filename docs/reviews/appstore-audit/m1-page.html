@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>QuickEdit App Store audit</title>
+<meta name="claude:search" content="An inspection report for a Mac plain-text editor before its first App Store submission. It lists what six adversarial reviewers found, which issues are fixed, which get fixed next, and which stay by the owner's earlier choice. It reads like a ranked punch list with a severity bar.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Spectral:wght@500&family=Inter:wght@400;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE: clinical inspection report, calm, exact.
+   IDEA: a pre-flight punch list: each finding is a line item with a stamp.
+   PICTURE: a severity bar of all findings, coloured by what happens to them.
+   COLOUR and TYPE: white, ink, ultramarine for "fixed", amber-free; Spectral titles, Inter body.
+   LAYOUT: one reading column, wide bar on top, punch-list tables below. */
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0d0e18);--ink:light-dark(#14110f,#e9e8f2);--mute:light-dark(#5d5a66,#a3a1b3);--rule:light-dark(#e3e2ea,#262838);--blue:light-dark(#1d2bd8,#8d97ff);--now:light-dark(#0b5d63,#5cc7cf);--later:light-dark(#9aa0ad,#5b6072);--keep:light-dark(#6b4fb0,#b49cff);--bad:light-dark(#b3261e,#ff8a80)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+.band{padding:clamp(28px,4vw,56px) max(5vw,16px);max-width:1040px;margin:0 auto}
+h1,h2{font-family:Spectral,Georgia,serif;font-weight:500;line-height:1.1;text-wrap:balance;margin:0 0 .4em}
+h1{font-size:clamp(32px,5vw,48px)}h2{font-size:28px;margin-top:1.6em}
+p{max-width:68ch}.mute{color:var(--mute);font-size:14px}
+.bar{display:flex;height:56px;border-radius:6px;overflow:hidden;margin:22px 0 10px}
+.bar div{display:flex;align-items:center;justify-content:center;color:#fff;font-weight:600;font-size:14px;white-space:nowrap}
+.legend{display:flex;flex-wrap:wrap;gap:8px 22px;font-size:14px}.legend span::before{content:"";display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:6px;vertical-align:-1px;background:var(--c)}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:16px;margin:26px 0}
+.stat b{display:block;font-family:Spectral,serif;font-size:40px;font-weight:500;line-height:1}.stat span{font-size:14px;color:var(--mute)}
+table{width:100%;border-collapse:collapse;margin:10px 0 0;font-size:15px}
+th{text-align:left;font-weight:600;font-size:13px;color:var(--mute);border-bottom:1px solid var(--ink);padding:6px 8px}
+td{border-bottom:1px solid var(--rule);padding:8px;vertical-align:top}
+.tag{display:inline-block;font-size:12px;font-weight:600;padding:2px 8px;border-radius:99px;color:#fff;white-space:nowrap}
+.HIGH{background:var(--bad)}.MED{background:var(--blue)}.LOW{background:var(--later)}.BLK{background:#000}
+.st{white-space:nowrap;font-weight:600}.done{color:var(--now)}.next{color:var(--blue)}.keep{color:var(--keep)}
+ol li,ul li{margin:.3em 0;max-width:70ch}
+code{font-size:14px;overflow-wrap:anywhere}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:7em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:6.5em;margin-inline-start:-7em;color:var(--mute)}.stack td:empty{display:none}.bar div{font-size:0}}
+</style><script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script></head><body>
+<div class="band">
+<p class="mute">QuickEdit 1.3.0 · Mac App Store prep · Milestone 1 of 4 · 2026-12-09</p>
+<h1>Six reviewers found 1 blocker and 12 serious issues. The blocker is fixed; the rest are being fixed now.</h1>
+<p>Six Fable reviewers each attacked one side of the app, reading the code: App Store rules, data safety, edge cases, look, first-time use, and keyboard plus accessibility plus threads. After removing duplicates there are about 75 distinct findings, grouped below into 45 items; the bar counts those items. No reviewer found a crash in normal editing, and the save path held up: saves are atomic and never write a lossy encoding.</p>
+<div class="bar" id="bar"></div>
+<div class="legend"><span style="--c:var(--now)">Fixed in M1</span><span style="--c:var(--blue)">Fixing in M2</span><span style="--c:var(--later)">Follow-up list</span><span style="--c:var(--keep)">Kept: your earlier choice</span></div>
+<div class="stats">
+<div class="stat"><b>6</b><span>reviewers, all finished</span></div>
+<div class="stat"><b>1</b><span>blocker (private API), fixed</span></div>
+<div class="stat"><b>12</b><span>high issues, all in M2</span></div>
+<div class="stat"><b>8 / 0</b><span>App Store check: pass / fail on the real archive</span></div>
+</div>
+
+<h2>Try this</h2>
+<ol>
+<li>Open <code>~/work/Projects/QuickEdit/docs/reviews/appstore-audit/</code> to read the six full reviewer reports.</li>
+<li>Run <code>./build.sh appstore</code> in the repo. It builds the archive and names the three Apple items still missing (exit 2 is expected until you add them).</li>
+<li>Run <code>scripts/appstore-check.sh build/appstore/QuickEdit.xcarchive/Products/Applications/QuickEdit.app</code>: 8 pass, 0 fail.</li>
+</ol>
+
+<h2>Done in M1</h2>
+<ul>
+<li>File &gt; Open Recent no longer uses the private <code>_setMenuName:</code>. AppKit adds the menu itself; menu tests 10 of 10.</li>
+<li>Privacy manifest added: settings, file dates and the uptime clock, no data collected. Export-compliance key added. Version 1.3.0; About tests 4 of 4.</li>
+<li><code>./build.sh appstore</code> and <code>scripts/appstore-check.sh</code>: store build number from the UTC time, no notarizing, store signing when your certificates exist; shell tests 22 of 22.</li>
+</ul>
+
+<h2>The 12 serious issues</h2>
+<table class="stack"><thead><tr><th>Issue</th><th>What a user meets</th><th>Status</th></tr></thead><tbody id="high"></tbody></table>
+
+<h2>Medium and low issues being fixed in M2</h2>
+<table class="stack"><thead><tr><th>Level</th><th>Issue</th></tr></thead><tbody id="med"></tbody></table>
+
+<h2>Kept as you chose before</h2>
+<table class="stack"><thead><tr><th>Finding</th><th>Why it stays</th></tr></thead><tbody id="keep"></tbody></table>
+
+<h2>Follow-up list (not in this release)</h2>
+<ul id="later"></ul>
+
+<h2>Choices to check</h2>
+<ol>
+<li>Print… (Cmd+P) goes away. Cmd+P moves to Export as PDF…, which opens the same PDF Save panel under an honest name. Finder's Print still makes a PDF. You chose "PDF only, no Print panel" in October.</li>
+<li>Files with no extension (Makefile, .gitignore) now open as plain text and save in place, as in TextEdit.</li>
+<li>The window size memory now saves the size you see, not the size divided by zoom, and never less than 20 columns by 5 lines.</li>
+<li>The settings font note will say it applies to new windows, instead of applying it to open windows.</li>
+<li>The App Store build marks QuickEdit an "Alternate" handler for .txt, so installing it does not take over double-click on .txt files.</li>
+</ol>
+
+<h2>Time</h2>
+<p>M1: about 30 minutes against a 120-minute budget. The plan check by Astra could not run: its Codex account is out of usage until 00:46 tonight. The final review will use an extra Fable reviewer in its place.</p>
+</div>
+<script>{
+const bar=[["now","Fixed",3],["blue","M2",28],["later","Later",8],["keep","Kept",6]];
+const tot=bar.reduce((a,b)=>a+b[2],0);
+document.getElementById('bar').innerHTML=bar.map(([c,l,n])=>`<div style="width:${n/tot*100}%;background:var(--${c})">${l} ${n}</div>`).join('');
+const H=[
+["Print… never prints","Cmd+P opens a PDF Save panel; a reviewer may call it broken","next"],
+["Files with no extension cannot be saved","Edit a Makefile or .gitignore, press Cmd+S: nothing saves in place, or it becomes Makefile.txt","next"],
+["Own autosave files read in the wrong encoding","With a non-Automatic \"Opening files\" encoding, restored unsaved text and Duplicate copies come back garbled","next"],
+["No minimum window size","A window dragged to a sliver becomes the size of every new window","next"],
+["Zoom breaks the window size memory","Resize at 25% zoom and new windows open about 4 times the screen width","next"],
+["Font setting seems to do nothing","Settings font changes only new windows; the hint points at a Format menu with no font items","next"],
+["Shortcut recorder on non-US keyboards (2 issues)","German Cmd++ is saved as Shift+Cmd+=; Russian layouts save keys that never fire","next"],
+["Test launch flags ship","-QEOpenPath and the launch-log variables are in the store binary","next"],
+["No App Store build path","Only Developer ID and DMG existed","done"],
+["Private API","_setMenuName: in the binary","done"],
+["Privacy manifest and export key missing","App Store Connect asks on every upload","done"]];
+document.getElementById('high').innerHTML=H.map(([a,b,s])=>`<tr><td>${a}</td><td>${b}</td><td class="st ${s}">${s=="done"?"Fixed":"M2"}</td></tr>`).join('');
+const M=[
+["MED","Select Line refuses the empty last line the gutter shows; out-of-range numbers get a vague message"],
+["MED","A negative encoding setting crashes every file open"],
+["MED","After a failed reload, the next keystroke overwrites the other app's version without asking"],
+["MED","Untitled documents in a legacy encoding cannot autosave once they hold a character the encoding lacks"],
+["MED","Opening a multi-GB non-text file can run the app out of memory"],
+["MED","Save As of a large file copies the whole text twice on the main thread"],
+["MED","Restore All Defaults wipes shortcuts and font with no confirmation"],
+["MED","Line numbers and map menu items stay on in Wrap to Page but do nothing"],
+["MED","Zoom In has no Cmd++ on ISO keyboards or the keypad"],
+["MED","VoiceOver reads a stale shortcut message; the map is an empty VoiceOver stop"],
+["MED","Customize Encodings buttons truncate; toggling a box loses keyboard focus"],
+["MED","Two revert items in the File menu; empty Help menu"],
+["LOW","Save As of README.md proposes .txt; names like \"Meeting 3.5\" get no .txt"],
+["LOW","Lossy-file warning talks about formatting, not lost bytes"],
+["LOW","A blank untitled window closes without asking even when Undo still holds its text"],
+["LOW","Large-file notes crowd the tab title; move them to the subtitle"],
+["LOW","Increase Contrast and Reduce Motion are partly ignored; gutter misses a redraw on display change"],
+["LOW","Recorder accepts keys macOS keeps (Cmd+`, Shift+Cmd+Tab); dead keys fail silently"],
+["LOW","Cmd+. resets zoom even when a panel or the find bar has focus"],
+["LOW","Menu label case and ellipsis slips; document type names show as raw ids"]];
+document.getElementById('med').innerHTML=M.map(([l,t])=>`<tr><td><span class="tag ${l}">${l=="MED"?"Medium":"Low"}</span></td><td>${t}</td></tr>`).join('');
+const K=[
+["Cmd+0 is Last Tab; Cmd+. is Actual Size","You asked for these keys in 1.2.2. Cmd+. will now act only when the text has focus."],
+["Line numbers off by default","Your 1.2.1 choice. The store text and screenshots will show them on."],
+["Shift+Cmd+W is Wrap to Page","Same as TextEdit."],
+["A hand resize changes the default window size","Your 1.2.3 request; it now ignores zoom and tiny sizes."],
+["Windows-1252 files open as Mac Roman","Vote V2 chose TextEdit's behaviour; on the follow-up list to revisit."],
+["A file dropped on the text inserts its path","Same as TextEdit."]];
+document.getElementById('keep').innerHTML=K.map(([a,b])=>`<tr><td>${a}</td><td>${b}</td></tr>`).join('');
+const L=["A status bar with line, column, encoding and line ending","Reopen with Encoding; try Windows-1252 before Mac Roman","Paper size choice for PDF export","Hide Tab 1 to Tab 9 in the Window menu when there is one tab; a Close All item","Smaller zoom steps, zoom kept across relaunch, line numbers that grow with zoom","Reload and revert of files over 50 MB off the main thread","Map width for emoji; Return with several selections in CRLF files","Read small files without memory mapping; clear locked flags on clones; per-save encoding state"];
+document.getElementById('later').innerHTML=L.map(t=>`<li>${t}</li>`).join('');
+}</script>
+</body></html>
