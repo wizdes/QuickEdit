@@ -18,7 +18,7 @@ final class PrintPanelAccessoryController: NSViewController {
     private(set) var wrappingToFit: Bool
 
     private(set) lazy var headerCheckbox: NSButton = {
-        let box = makeCheckbox("Print header and footer", frame: NSRect(x: 105, y: 26, width: 196, height: 18),
+        let box = makeCheckbox("Header and footer", frame: NSRect(x: 105, y: 26, width: 196, height: 18),
                                action: #selector(changePageNumbering(_:)))
         box.state = pageNumbering ? .on : .off
         return box

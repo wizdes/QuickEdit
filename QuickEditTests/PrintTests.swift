@@ -466,7 +466,7 @@ final class PrintTests: XCTestCase {
     func testMenuItemsAreEnabledForADocument() throws {
         let (document, _) = try open("x\n")
         let file = try XCTUnwrap(MainMenu.build().item(withTitle: "File")?.submenu)
-        for title in ["Export as PDF\u{2026}", "Print\u{2026}"] {
+        for title in ["Export as PDF\u{2026}"] {
             let item = try XCTUnwrap(file.item(withTitle: title), title)
             XCTAssertTrue(document.validateMenuItem(item), title)
         }
@@ -675,10 +675,11 @@ final class PrintTests: XCTestCase {
         var completions: [(URL?) -> Void] = []
         document.pdfPanelRunner = { _, _, completion in completions.append(completion) }
         let file = try XCTUnwrap(MainMenu.build().item(withTitle: "File")?.submenu)
-        let printItem = try XCTUnwrap(file.item(withTitle: "Print\u{2026}"))
+        // Cmd+P is Export as PDF… now (m2 menu cleanup): its item is the one checked.
+        let printItem = try XCTUnwrap(file.item(withTitle: "Export as PDF\u{2026}"))
         XCTAssertTrue(NSApp.sendAction(#selector(TextDocument.printToPDF(_:)), to: document, from: nil))
         XCTAssertEqual(completions.count, 1)
-        XCTAssertFalse(document.validateMenuItem(printItem), "Print… stays on while the panel is open")
+        XCTAssertFalse(document.validateMenuItem(printItem), "Export as PDF… stays on while the panel is open")
         _ = NSApp.sendAction(#selector(TextDocument.printToPDF(_:)), to: document, from: nil)
         _ = NSApp.sendAction(#selector(NSDocument.saveToPDF(_:)), to: document, from: nil)
         XCTAssertEqual(completions.count, 1, "a second PDF panel opened")
@@ -1126,13 +1127,13 @@ final class PrintTests: XCTestCase {
         let text = fixtureText(bytes: 2 * 1024 * 1024)
         let (document, controller) = try open(text, name: "busy.txt")
         let file = try XCTUnwrap(MainMenu.build().item(withTitle: "File")?.submenu)
-        let printItem = try XCTUnwrap(file.item(withTitle: "Print\u{2026}"))
+        let printItem = try XCTUnwrap(file.item(withTitle: "Export as PDF\u{2026}"))
         let url = pdfURL("busy")
         var checked = false
         let run = try exportThroughMenu(document, to: url) { _ in
             guard !checked, let job = document.pdfJob, job.fraction > 0 else { return }
             checked = true
-            XCTAssertFalse(document.validateMenuItem(printItem), "Print… is on while a PDF is written")
+            XCTAssertFalse(document.validateMenuItem(printItem), "Export as PDF… is on while a PDF is written")
             try? self.type("typed ", in: controller, document: document)
         }
         XCTAssertTrue(checked, "the write ended before the run loop turned")
