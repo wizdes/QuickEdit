@@ -1,5 +1,18 @@
 import AppKit
 
+/// Increase Contrast (K11), read by the dim colours of the gutter and the
+/// map. The appearance does not say it on every macOS, so the system
+/// setting decides. Tests set `override`; nil asks the system.
+enum IncreaseContrast {
+    nonisolated(unsafe) static var override: Bool?
+
+    /// Called while a dynamic colour resolves, on the main thread.
+    static func isOn(in appearance: NSAppearance) -> Bool {
+        if let override { return override }
+        return MainActor.assumeIsolated { NSWorkspace.shared.accessibilityDisplayShouldIncreaseContrast }
+    }
+}
+
 /// The line-number gutter on the left of a document window (1.2.0): the
 /// scroll view's vertical ruler. It numbers logical lines (a wrapped line
 /// gets one number, on its first row) and draws only the lines on screen,
@@ -21,10 +34,11 @@ final class LineNumberRulerView: NSRulerView {
     /// Dimmer than the text, and still 4.5:1 on the text background in
     /// light and dark mode (62% black or white, as the Keyboard tab's dim
     /// text).
+    /// Under Increase Contrast the numbers are full strength (K11).
     static let numberColor = NSColor(name: "QuickEditLineNumber") { appearance in
-        appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
-            ? NSColor(white: 1, alpha: 0.62)
-            : NSColor(white: 0, alpha: 0.62)
+        let dark = appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
+        let alpha: CGFloat = IncreaseContrast.isOn(in: appearance) ? 1 : 0.62
+        return dark ? NSColor(white: 1, alpha: alpha) : NSColor(white: 0, alpha: alpha)
     }
 
     init(scrollView: NSScrollView, lineIndex: LineIndex) {
@@ -90,6 +104,13 @@ final class LineNumberRulerView: NSRulerView {
 
     override func viewDidChangeEffectiveAppearance() {
         super.viewDidChangeEffectiveAppearance()
+        redraw()
+    }
+
+    /// Moving the window to a display of another scale (K13): the visible
+    /// text may not have moved, so setNeedsDisplay would drop the redraw.
+    override func viewDidChangeBackingProperties() {
+        super.viewDidChangeBackingProperties()
         redraw()
     }
 

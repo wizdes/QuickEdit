@@ -11,6 +11,10 @@ final class ScalingScrollView: NSScrollView, NSMenuItemValidation {
     /// each step lands at once.
     static var animatesZoom = true
 
+    /// Reduce Motion (K12): a zoom then lands at once, as the map's box
+    /// does. A seam so tests can choose the setting.
+    static var reducesMotion: @MainActor () -> Bool = { NSWorkspace.shared.accessibilityDisplayShouldReduceMotion }
+
     override init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
         allowsMagnification = true
@@ -39,7 +43,8 @@ final class ScalingScrollView: NSScrollView, NSMenuItemValidation {
     }
 
     private func zoom(to scale: CGFloat) {
-        if Self.animatesZoom {
+        // Reduce Motion: the zoom lands at once (K12).
+        if Self.animatesZoom, !Self.reducesMotion() {
             animator().magnification = scale
         } else {
             magnification = scale

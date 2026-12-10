@@ -314,15 +314,20 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTe
         if let name = document?.displayName {
             window?.standardWindowButton(.documentIconButton)?.setAccessibilityLabel("File icon of \(name)")
         }
+        // The notes go to the subtitle (U8): tabs and the Window menu
+        // show the title, and a long note was cut off there.
+        window?.subtitle = windowNote
     }
 
-    override func windowTitle(forDocumentDisplayName displayName: String) -> String {
-        guard let textDocument, textDocument.isLargeFile || textDocument.isTooLargeToEdit else { return displayName }
+    /// The large-file or read-only note for the subtitle; empty for an
+    /// ordinary file.
+    private var windowNote: String {
+        guard let textDocument, textDocument.isLargeFile || textDocument.isTooLargeToEdit else { return "" }
         if textDocument.isTooLargeToEdit {
-            return displayName + " \u{2014} " + Self.readOnlyTitleNote(byteCount: textDocument.readByteCount)
+            return Self.readOnlyTitleNote(byteCount: textDocument.readByteCount)
                 + (textDocument.cannotSaveACopy ? Self.noCopyTitleNote : "")
         }
-        return displayName + " \u{2014} " + Self.largeFileTitleNote
+        return Self.largeFileTitleNote
     }
 
     /// Adds one page: a container the size of the page's text area and a

@@ -82,10 +82,9 @@ final class DocumentMapView: NSView {
         // past a view's bounds, and the map's background covered the text
         // (measured 2026-10-26).
         clipsToBounds = true
-        setAccessibilityElement(true)
-        setAccessibilityRole(.group)
-        setAccessibilityLabel("Document map")
-        setAccessibilityHelp("Click or drag to scroll the text.")
+        // Hidden from VoiceOver (K10): a group with no children, value or
+        // action only confused it. The text is read itself.
+        setAccessibilityElement(false)
     }
 
     @available(*, unavailable)
@@ -93,7 +92,9 @@ final class DocumentMapView: NSView {
 
     override var isFlipped: Bool { true }
     override var isOpaque: Bool { true }
-    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+    /// A click on a background window only brings it forward; it does not
+    /// scroll the text (U9).
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { false }
 
     /// Rows that fit in the map.
     var visibleRows: Int { max(1, Int(bounds.height / Self.rowHeight)) }
@@ -168,7 +169,9 @@ final class DocumentMapView: NSView {
         let box = geometry.box(width: bounds.width)
         NSColor.labelColor.withAlphaComponent(0.10 * boxAlpha).setFill()
         box.fill()
-        NSColor.labelColor.withAlphaComponent(0.22 * boxAlpha).setStroke()
+        // Under Increase Contrast the outline is solid (K11).
+        let increasesContrast = IncreaseContrast.isOn(in: effectiveAppearance)
+        NSColor.labelColor.withAlphaComponent((increasesContrast ? 1 : 0.22) * boxAlpha).setStroke()
         let outline = NSBezierPath(rect: box.insetBy(dx: 0.5, dy: 0.5))
         outline.lineWidth = 1
         outline.stroke()
