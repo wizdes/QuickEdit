@@ -571,4 +571,44 @@ final class LinePanelTests: XCTestCase {
             _ = spec.range(in: text, selection: NSRange(location: 0, length: 0))
         }
     }
+
+    // MARK: The line count in one pass (R2M12)
+
+    /// The count before R2M12: one getLineStart call per line.
+    private func oldLineCount(_ string: NSString) -> Int {
+        var ends = 0
+        var location = 0
+        while location < string.length {
+            var end = 0
+            var contentsEnd = 0
+            string.getLineStart(nil, end: &end, contentsEnd: &contentsEnd, for: NSRange(location: location, length: 0))
+            if end > contentsEnd { ends += 1 }
+            location = end
+        }
+        return ends + 1
+    }
+
+    func testLineCountOfA200kLineTextMatchesTheOldCount() {
+        var text = ""
+        for i in 0..<200_000 {
+            let ending = i % 3 == 0 ? "\r\n" : (i % 7 == 0 ? "\r" : "\n")
+            text += "line \(i)" + ending
+        }
+        text += "last line"
+        let string = text as NSString
+        XCTAssertEqual(LineScanner.lineCount(in: string), oldLineCount(string))
+        XCTAssertEqual(LineScanner.lineCount(in: string), 200_001)
+    }
+
+    func testLineCountMatchesTheOldCountAtEdgesAndChunkEnds() {
+        // A CRLF split across the 32 768-unit chunk boundary counts once.
+        let split = String(repeating: "x", count: 32_767) + "\r\n" + "y"
+        let cases = ["", "\n", "\r\n", "a", "a\n", "a\r\nb", "a\u{2028}b\u{2029}c\u{85}d", split,
+                     String(repeating: "\n", count: 70_000)]
+        for text in cases {
+            let string = text as NSString
+            XCTAssertEqual(LineScanner.lineCount(in: string), oldLineCount(string), "text of \(string.length) units")
+        }
+        XCTAssertEqual(LineScanner.lineCount(in: split as NSString), 2)
+    }
 }

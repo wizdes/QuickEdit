@@ -275,16 +275,7 @@ struct LineSpec: Equatable, Sendable {
 
     /// The number of lines the gutter shows (LineIndex): one more than the line ends.
     static func lineCount(in string: NSString) -> Int {
-        var ends = 0
-        var location = 0
-        while location < string.length {
-            var end = 0
-            var contentsEnd = 0
-            string.getLineStart(nil, end: &end, contentsEnd: &contentsEnd, for: NSRange(location: location, length: 0))
-            if end > contentsEnd { ends += 1 }
-            location = end
-        }
-        return ends + 1
+        LineScanner.lineCount(in: string)
     }
 }
 
@@ -378,5 +369,32 @@ enum LineScanner {
         }
         // The first line starts at 0.
         return remaining == 1 ? 0 : nil
+    }
+
+    /// The number of lines, as LineSpec.lineCount counts them: the line ends
+    /// plus one. One chunked pass; a CRLF counts once, even when split
+    /// across two chunks (R2M12).
+    static func lineCount(in string: NSString) -> Int {
+        let length = string.length
+        let buffer = UnsafeMutablePointer<unichar>.allocate(capacity: chunkLength)
+        defer { buffer.deallocate() }
+        var ends = 0
+        var previous: unichar = 0
+        var chunkStart = 0
+        while chunkStart < length {
+            let n = min(chunkLength, length - chunkStart)
+            string.getCharacters(buffer, range: NSRange(location: chunkStart, length: n))
+            for i in 0..<n {
+                let c = buffer[i]
+                if c == 0x0A {
+                    if previous != 0x0D { ends += 1 }
+                } else if c == 0x0D || c == 0x85 || c == 0x2028 || c == 0x2029 {
+                    ends += 1
+                }
+                previous = c
+            }
+            chunkStart += n
+        }
+        return ends + 1
     }
 }

@@ -6,10 +6,13 @@ import AppKit
 enum IncreaseContrast {
     nonisolated(unsafe) static var override: Bool?
 
-    /// Called while a dynamic colour resolves, on the main thread.
-    static func isOn(in appearance: NSAppearance) -> Bool {
+    /// Called while a dynamic colour resolves, which AppKit may do on any
+    /// thread, so it does not assume the main actor (R2 "Uncertain" item).
+    /// The views redraw when the setting changes
+    /// (NSWorkspace.accessibilityDisplayOptionsDidChangeNotification).
+    nonisolated static func isOn(in appearance: NSAppearance) -> Bool {
         if let override { return override }
-        return MainActor.assumeIsolated { NSWorkspace.shared.accessibilityDisplayShouldIncreaseContrast }
+        return NSWorkspace.shared.accessibilityDisplayShouldIncreaseContrast
     }
 }
 
@@ -54,7 +57,15 @@ final class LineNumberRulerView: NSRulerView {
         // (ScalingScrollView.accessibilityChildren): the numbers only help
         // the eye, and a ruler with no action fails the accessibility audit.
         setAccessibilityLabel("Line numbers")
+        // Increase Contrast changed: the numbers take their colour again (R2 uncertain item).
+        NSWorkspace.shared.notificationCenter.addObserver(
+            self, selector: #selector(displayOptionsChanged(_:)),
+            name: NSWorkspace.accessibilityDisplayOptionsDidChangeNotification, object: nil)
         updateThickness()
+    }
+
+    @objc private func displayOptionsChanged(_ notification: Notification) {
+        redraw()
     }
 
     @available(*, unavailable)
