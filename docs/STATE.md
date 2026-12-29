@@ -1,11 +1,16 @@
 # QuickEdit state
 
-Rewritten at each milestone, never appended. Last rewrite: 2026-10-28, version 1.2.3.
+Rewritten at each milestone, never appended. Last rewrite: 2026-12-28, version 1.2.4.
 
 Milestone: 1.2.3 (user request: a window resized by hand sets the size of new windows, saved to WidthInChars and HeightInChars) done. Next: the POST_MVP.md list, only when the user asks. Auto-update options researched (docs/research/autoupdate-options.html, pick Sparkle 2); the user chose to release without it for now.
 Branch / worktree / commit: dev is merged into main at each release. Work continues on dev (worktrees/dev).
 Unmerged work: none.
 Releases: 1.0 (2026-10-25); 1.0.1 (2026-10-26: About credit and README, repo made public, page at https://yili.dev/projects/quickedit/); 1.1.0 (2026-10-26: tabs); 1.2.0 (2026-10-26, tag on 05f87ca, DMG SHA-256 d69d92a2...6b51); 1.2.1 (2026-10-27, tag on 32d1936, DMG SHA-256 7d1ed999...7322); 1.2.2 (2026-10-28, DMG SHA-256 0fa0c813...7604); 1.2.3 (2026-10-28, DMG SHA-256 53c256a2...5211).
+
+1.2.4 (user request: a better icon):
+- The user picked it in two rounds: a white page with a folded corner and three thick lines on a soft graphite swirl. Rounds: https://claude.ai/artifact/Czg56x9oVpZkhwDdGeErgb and https://claude.ai/artifact/V5iwvteigVMJ2LoHeCe4kd. The art was made with Scenario (GPT Image 2.5 Sunburst).
+- `QuickEdit.icon` now holds one full-size picture, `Assets/page.png` (1024 px, no rounded corners). macOS adds the shape. The same picture is used in light and dark mode.
+- `NOTARY_PROFILE` can be set from outside: `NOTARY_PROFILE=ucon-notary ./build.sh dist <version>` on the MacBook Air.
 
 1.2.3 checks:
 - Builder: a native Opus builder (runner sandbox cannot run Xcode). Root reviewed the diff; no outside review (small change).
