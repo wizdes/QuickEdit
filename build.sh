@@ -29,7 +29,7 @@ PROJECT="$ROOT/QuickEdit.xcodeproj"
 APP="$BUILD/Release/QuickEdit.app"
 ENTITLEMENTS="$ROOT/QuickEdit/Resources/QuickEdit.entitlements"
 DEVID="Developer ID Application: Yi Li (8Q5V8XK85Y)"
-NOTARY_PROFILE="fastpad-notary"
+NOTARY_PROFILE="${NOTARY_PROFILE:-fastpad-notary}"   # the MacBook Air has ucon-notary
 BUILD_NUMBER="$(git -C "$ROOT" rev-list --count HEAD 2>/dev/null || echo 1)"
 
 die() { echo "FAILED: $*" >&2; exit 1; }
